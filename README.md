@@ -56,6 +56,8 @@ Claude can tag and file new mail the same way. Add it in Claude under Customize,
 it can change depends on the mail connector. Export again after changing your rules; the
 copy inside the skill does not update itself. The zip holds your addresses.
 
+## Linux
+
 The Linux build was made on Ubuntu 24.04 and needs that release or newer. It needs
 `libxkbcommon-x11` and a keychain service (GNOME Keyring or KWallet).
 
