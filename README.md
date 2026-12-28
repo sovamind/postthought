@@ -61,11 +61,18 @@ copy inside the skill does not update itself. The zip holds your addresses.
 The Linux build was made on Ubuntu 24.04 and needs that release or newer. It needs
 `libxkbcommon-x11` and a keychain service (GNOME Keyring or KWallet).
 
-## Building
+## Building from source
 
-    cargo test
-    cargo build --release
-    cargo build --release --target x86_64-pc-windows-gnu   # Windows, from Linux
+Each package holds the full source in `source/`, so you can read it and build your own
+copy instead of running the one supplied. Run `build.ps1` (Windows, in PowerShell) or
+`build.sh` (Linux). Both run the tests first and use the exact library versions in
+`Cargo.lock`. The libraries are downloaded from crates.io and are not in the package.
+`build.ps1` has not been run on Windows. If PowerShell blocks it, run
+`cargo build --release --locked` in the same folder.
+
+The supplied Windows program was cross-built on Linux with
+`cargo build --release --target x86_64-pc-windows-gnu`, so your own build will not be
+byte for byte the same.
 
 ## Credits
 
