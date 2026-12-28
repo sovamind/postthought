@@ -1,0 +1,16 @@
+[package]
+name = "mailsort"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+directories = "6.0.0"
+mailsort-core = { version = "0.1.0", path = "../core" }
+open = "5.4.5"
+rfd = "0.18.0"
+slint = "1.19.1"
+tokio = "1.55.1"
+
+[build-dependencies]
+slint-build = "1.19.1"

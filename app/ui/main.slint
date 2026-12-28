@@ -1,0 +1,121 @@
+import { Button, CheckBox, ComboBox, LineEdit, SpinBox, TabWidget, AboutSlint, ProgressIndicator, ScrollView } from "std-widgets.slint";
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Text { text: root.label; width: 130px; vertical-alignment: center; }
+    @children
+}
+
+export component MainWindow inherits Window {
+    title: "Mail Sort";
+    preferred-width: 600px;
+    preferred-height: 560px;
+
+    in-out property <int> provider: 0;
+    in-out property <string> client-id;
+    in-out property <string> tenant;
+    in-out property <string> client-secret;
+    in property <bool> signed-in;
+    in property <bool> busy;
+    in property <[string]> folders;
+    in-out property <int> folder: 0;
+    in-out property <bool> sort: true;
+    in-out property <bool> tag: true;
+    in-out property <bool> save-report: true;
+    in-out property <string> report-dir;
+    in-out property <int> limit: 0;
+    in property <string> status: "Choose a provider and sign in.";
+    in-out property <bool> confirming;
+
+    callback provider-changed();
+    callback sign-in();
+    callback sign-out();
+    callback browse();
+    callback open-settings();
+    callback set-up();
+    callback test();
+    callback run();
+    callback cancel();
+
+    TabWidget {
+        Tab {
+            title: "Sort";
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: start;
+                Field {
+                    label: "Mail service";
+                    ComboBox {
+                        model: ["Outlook (Microsoft 365)", "Gmail"];
+                        current-index <=> root.provider;
+                        enabled: !root.busy;
+                        selected => { root.provider-changed(); }
+                    }
+                }
+                Field {
+                    label: "Account";
+                    Button { text: "Sign in"; enabled: !root.busy && !root.signed-in; clicked => { root.sign-in(); } }
+                    Button { text: "Sign out"; enabled: !root.busy && root.signed-in; clicked => { root.sign-out(); } }
+                }
+                Field {
+                    label: "Folder or label";
+                    ComboBox { model: root.folders; current-index <=> root.folder; enabled: !root.busy && root.signed-in; }
+                }
+                CheckBox { text: "Sort: file into Processed by year and quarter"; checked <=> root.sort; enabled: !root.busy; toggled => { root.confirming = false; } }
+                CheckBox { text: "Tag: add categories or labels"; checked <=> root.tag; enabled: !root.busy; toggled => { root.confirming = false; } }
+                CheckBox { text: "Save log and report"; checked <=> root.save-report; enabled: !root.busy; }
+                Field {
+                    label: "Report folder";
+                    LineEdit { text <=> root.report-dir; enabled: !root.busy && root.save-report; }
+                    Button { text: "Browse..."; enabled: !root.busy && root.save-report; clicked => { root.browse(); } }
+                }
+                Field {
+                    label: "Change limit";
+                    SpinBox { value <=> root.limit; minimum: 0; maximum: 10000000; enabled: !root.busy; }
+                    Text { text: "0 = no limit"; vertical-alignment: center; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Set up folders"; enabled: !root.busy && root.signed-in; clicked => { root.set-up(); } }
+                    Rectangle { }
+                    Button { text: "Test"; enabled: !root.busy && root.signed-in; clicked => { root.test(); } }
+                    Button {
+                        text: root.confirming ? "Confirm: change mail" : "Run";
+                        enabled: !root.busy && root.signed-in;
+                        clicked => {
+                            if (root.confirming) { root.confirming = false; root.run(); } else { root.confirming = true; }
+                        }
+                    }
+                    Button { text: "Cancel"; enabled: root.busy; clicked => { root.cancel(); } }
+                }
+                if root.busy: ProgressIndicator { indeterminate: true; }
+                Text { text: root.status; wrap: word-wrap; }
+            }
+        }
+        Tab {
+            title: "Settings";
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: "Sign-in uses your own app registration. See README.md."; wrap: word-wrap; }
+                if root.provider == 0: Field { label: "Client ID"; LineEdit { text <=> root.client-id; } }
+                if root.provider == 0: Field { label: "Tenant"; LineEdit { text <=> root.tenant; placeholder-text: "common"; } }
+                if root.provider == 1: Field { label: "Client ID"; LineEdit { text <=> root.client-id; } }
+                if root.provider == 1: Field { label: "Client secret"; LineEdit { text <=> root.client-secret; input-type: password; } }
+                Button { text: "Open rules and accounts folder"; clicked => { root.open-settings(); } }
+            }
+        }
+        Tab {
+            title: "About";
+            VerticalLayout {
+                padding: 12px;
+                alignment: start;
+                Text { text: "Mail Sort by TekSolutions"; }
+                AboutSlint { }
+            }
+        }
+    }
+}
