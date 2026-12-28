@@ -220,8 +220,10 @@ export component MainWindow inherits Window {
             VerticalLayout {
                 padding: 12px;
                 alignment: start;
+                spacing: 12px;
                 Text { text: "Mail Sort by TekSolutions"; }
-                AboutSlint { }
+                // Slint's free license asks for this credit; it sets no size.
+                HorizontalLayout { alignment: start; AboutSlint { width: 120px; height: 80px; } }
             }
         }
     }
