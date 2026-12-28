@@ -6,6 +6,7 @@ pub mod model;
 pub mod plan;
 pub mod provider;
 pub mod rules;
+pub mod skill;
 
 /// Picks the encryption library once. Every client calls this before connecting.
 // "ring" lacks post-quantum key exchange; the alternative is much harder to cross-compile.

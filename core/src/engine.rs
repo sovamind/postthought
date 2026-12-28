@@ -157,12 +157,14 @@ impl Job<'_> {
             ));
         }
 
-        let folders: Vec<&Folder> = std::iter::once(source)
+        let mut folders: Vec<&Folder> = std::iter::once(source)
             .chain(all_folders.iter().filter(|f| {
                 !f.protected && f.path.len() > source.path.len() && f.path.starts_with(&source.path)
             }))
             // Gmail labels hold no messages of their children, and ids are empty only for "All mail".
             .collect();
+        // Copies already filed are read first, so they are the ones kept.
+        folders.sort_by_key(|f| !f.path.first().is_some_and(|p| p.eq_ignore_ascii_case("Processed")));
 
         // Read everything before changing anything, so that moves cannot upset paging.
         let mut plan: Vec<(Change, bool, bool)> = Vec::new();

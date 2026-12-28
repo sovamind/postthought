@@ -15,6 +15,10 @@ pub struct Actions {
 pub struct Accounts(pub Vec<(String, String)>);
 
 impl Accounts {
+    pub fn from_list(list: &[crate::rules::Account]) -> Self {
+        let lower = |s: &str| s.trim().to_lowercase();
+        Accounts(list.iter().map(|a| (lower(&a.address), lower(&a.tag))).collect())
+    }
     pub fn parse(text: &str) -> Self {
         let mut list = Vec::new();
         for line in text.lines() {
@@ -122,6 +126,7 @@ pub fn decide(
     let from = m.from.to_lowercase();
     let headers = m.headers.to_lowercase();
     let code = rules.is_code(&subject);
+    let file_code = code && rules.file_codes;
 
     let mut tags = Tags::new(&m.tags);
     if actions.tag {
@@ -139,11 +144,13 @@ pub fn decide(
     let mut duplicate = false;
     let mut move_to = None;
     if actions.sort {
-        let kept = seen.entry(duplicate_key(m)).or_insert_with(|| m.id.clone());
-        duplicate = *kept != m.id;
+        if rules.file_duplicates {
+            let kept = seen.entry(duplicate_key(m)).or_insert_with(|| m.id.clone());
+            duplicate = *kept != m.id;
+        }
         let target = if duplicate {
             Some(vec!["Processed".to_string(), "Duplicates".to_string()])
-        } else if code {
+        } else if file_code {
             Some(vec!["Codes".to_string()])
         } else {
             usable_date(m.date, Utc::now()).map(quarter_folder)
@@ -162,7 +169,7 @@ pub fn decide(
     Decision {
         change,
         duplicate,
-        code,
+        code: file_code,
         no_tag: tags.list.is_empty(),
         no_topic: !tags.has_topic(),
         tags: tags.list,

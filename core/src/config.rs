@@ -1,5 +1,5 @@
 //! Files in the user's own config folder. Nothing secret is stored here.
-use crate::{plan::Accounts, rules};
+use crate::rules;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -37,21 +37,44 @@ impl Settings {
     }
 }
 
-fn read_or_create(path: &Path, default: &str) -> Result<String> {
-    if !path.exists() {
-        std::fs::write(path, default)?;
+pub const SIDECAR: &str = "mailsort.json";
+
+/// `mailsort.json` sits beside the program. Where that folder cannot be
+/// written to, it goes in the user's config folder instead.
+pub fn sidecar_path(data: &Path) -> PathBuf {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join(SIDECAR)));
+    let fallback = data.join(SIDECAR);
+    match beside {
+        Some(p) if p.exists() => p,
+        Some(p) if !fallback.exists() && writable(&p) => p,
+        _ => fallback,
     }
-    Ok(std::fs::read_to_string(path)?)
 }
 
-const DEFAULT_ACCOUNTS: &str =
-    "# One address per line. 'alias=address' tags mail for the alias as the address.\n";
-
-pub fn load_rules(dir: &Path) -> Result<rules::Rules> {
-    let text = read_or_create(&dir.join("rules.toml"), rules::DEFAULT_RULES)?;
-    rules::Rules::parse(&text).context("rules.toml")
+fn writable(path: &Path) -> bool {
+    let probe = path.with_extension("probe");
+    let ok = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(probe);
+    ok
 }
 
-pub fn load_accounts(dir: &Path) -> Result<Accounts> {
-    Ok(Accounts::parse(&read_or_create(&dir.join("accounts.txt"), DEFAULT_ACCOUNTS)?))
+pub fn load_rules(path: &Path) -> Result<rules::Rules> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => rules::Rules::parse(&t).with_context(|| format!("{}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(rules::Rules::defaults()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Writes a new copy and swaps it in, keeping the last one as `.bak`.
+pub fn save_rules(path: &Path, rules: &rules::Rules) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(rules)?)?;
+    if path.exists() {
+        std::fs::copy(path, path.with_extension("bak"))?;
+    }
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }

@@ -1,36 +1,143 @@
-//! Tag rules. Loaded from a TOML file so personal rules stay out of the program.
-use serde::Deserialize;
+//! Tag rules. Loaded from a JSON file so personal rules stay out of the program.
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rule {
     pub tags: Vec<String>,
     /// The rule matches when any subject, from or header text is found.
     /// With none of the three given, only the conditions below apply.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subject: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub from: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub header: Vec<String>,
     /// A header that must be present, such as "list-id".
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub has_header: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_from: Vec<String>,
     /// Skip when the message already has any of these tags.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unless_tags: Vec<String>,
     /// Only when no tag other than an address has been given.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_without_topic: bool,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub address: String,
+    /// The tag to add; an alias uses the main address here.
+    pub tag: String,
+}
+
+/// Everything the user chose. Saved as `mailsort.json`; holds no secrets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rules {
+    pub version: u32,
+    /// False until the setup interview is finished.
+    pub setup_complete: bool,
+    pub accounts: Vec<Account>,
+    /// File sign-in codes into `Codes`.
+    pub file_codes: bool,
+    /// File repeat copies into `Processed/Duplicates`.
+    pub file_duplicates: bool,
     /// Subjects that mark a sign-in or reset code.
     pub code_subjects: Vec<String>,
     /// Tags to remove from every message, for retiring old ones.
     pub remove_tags: Vec<String>,
-    #[serde(rename = "rule")]
     pub rules: Vec<Rule>,
 }
 
-pub const DEFAULT_RULES: &str = include_str!("default_rules.toml");
+impl Default for Rules {
+    fn default() -> Self {
+        Rules {
+            version: 1,
+            setup_complete: false,
+            accounts: vec![],
+            file_codes: true,
+            file_duplicates: true,
+            code_subjects: vec![],
+            remove_tags: vec![],
+            rules: vec![],
+        }
+    }
+}
+
+pub const DEFAULT_RULES: &str = include_str!("default_mailsort.json");
+
+/// A category typed in during setup.
+#[derive(Clone, Debug)]
+pub struct Custom {
+    pub name: String,
+    pub from: Vec<String>,
+    pub subject: Vec<String>,
+}
+
+/// "a, b" as lower-case words, without blanks.
+pub fn word_list(text: &str) -> Vec<String> {
+    text.split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect()
+}
+
+fn has_tag(list: &[String], tag: &str) -> bool {
+    list.iter().any(|t| t.eq_ignore_ascii_case(tag))
+}
+
+impl Rules {
+    pub fn defaults() -> Self {
+        Self::parse(DEFAULT_RULES).expect("built-in rules")
+    }
+
+    /// Every category to offer in setup, and whether it is in use now.
+    pub fn categories(&self) -> Vec<(String, bool)> {
+        let mut out: Vec<(String, bool)> = Vec::new();
+        let mine = self.rules.iter().map(|r| (r, true));
+        let defaults = Self::defaults();
+        for (rule, used) in mine.chain(defaults.rules.iter().map(|r| (r, false))) {
+            for t in &rule.tags {
+                if !out.iter().any(|(n, _)| n.eq_ignore_ascii_case(t)) {
+                    out.push((t.clone(), used));
+                }
+            }
+        }
+        out
+    }
+
+    /// Applies the setup answers. Rules already written by hand are kept
+    /// for every category that stays.
+    pub fn choose(&mut self, keep: &[String], custom: &[Custom]) {
+        let before: Vec<String> = self.categories().into_iter().filter(|c| c.1).map(|c| c.0).collect();
+        for r in &mut self.rules {
+            r.tags.retain(|t| has_tag(keep, t));
+        }
+        self.rules.retain(|r| !r.tags.is_empty());
+
+        let mut added = Vec::new();
+        for mut r in Self::defaults().rules {
+            r.tags.retain(|t| has_tag(keep, t) && !has_tag(&before, t));
+            if !r.tags.is_empty() {
+                added.push(r);
+            }
+        }
+        for c in custom {
+            let name = c.name.trim().replace(',', " ");
+            if !name.is_empty() && !(c.from.is_empty() && c.subject.is_empty()) {
+                added.push(Rule {
+                    tags: vec![name],
+                    from: c.from.clone(),
+                    subject: c.subject.clone(),
+                    ..Default::default()
+                });
+            }
+        }
+        // The mailing-list rules look at what came before, so they stay last.
+        let at = self.rules.iter().position(|r| r.has_header.is_some()).unwrap_or(self.rules.len());
+        self.rules.splice(at..at, added);
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Tags {
@@ -72,7 +179,7 @@ fn has_header(headers: &str, name: &str) -> bool {
 
 impl Rules {
     pub fn parse(text: &str) -> anyhow::Result<Self> {
-        Ok(toml::from_str(text)?)
+        Ok(serde_json::from_str(text)?)
     }
 
     /// `subject` must already be lower case.

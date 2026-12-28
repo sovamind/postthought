@@ -5,7 +5,8 @@ use mailsort_core::engine::{Job, Options};
 use mailsort_core::model::{Folder, Message};
 use mailsort_core::plan::{Accounts, Actions, decide};
 use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use mailsort_core::rules::{DEFAULT_RULES, Rules};
+use mailsort_core::rules::{Custom, Rules, word_list};
+use mailsort_core::skill;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn rules() -> Rules {
-    Rules::parse(DEFAULT_RULES).unwrap()
+    Rules::defaults()
 }
 const BOTH: Actions = Actions { sort: true, tag: true };
 
@@ -52,12 +53,38 @@ fn temp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn default_and_bad_rules() {
+fn sidecar_saves_loads_and_takes_setup_answers() {
     assert!(rules().rules.len() > 10);
-    assert!(Rules::parse("[[rule]]\ntagz = []").is_err());
+    assert!(Rules::parse(r#"{"tagz": []}"#).is_err());
     let d = temp("cfg");
-    config::load_rules(&d).unwrap();
-    assert!(config::load_accounts(&d).unwrap().0.is_empty());
+    let file = d.join("mailsort.json");
+    let mut r = config::load_rules(&file).unwrap();
+    assert!(!r.setup_complete);
+    let keep: Vec<String> = r.categories().into_iter().map(|c| c.0).filter(|c| c != "Travel").collect();
+    let custom = Custom { name: "Clients".into(), from: word_list("Acme.example, "), subject: vec![] };
+    r.choose(&keep, &[custom]);
+    assert!(r.categories().contains(&("Travel".to_string(), false)));
+    let custom_at = r.rules.iter().position(|x| x.tags == ["Clients"]).unwrap();
+    assert!(custom_at < r.rules.iter().position(|x| x.has_header.is_some()).unwrap());
+    config::save_rules(&file, &r).unwrap();
+    assert_eq!(config::load_rules(&file).unwrap(), r);
+    // Ticking Travel again brings its rule back once.
+    let mut keep = keep;
+    keep.extend(["Travel".into(), "Clients".into()]);
+    r.choose(&keep, &[]);
+    assert_eq!(r.rules.iter().filter(|x| x.tags.iter().any(|t| t == "Travel")).count(), 1);
+}
+
+#[test]
+fn skill_zip_holds_the_skill_and_rules() {
+    let d = temp("skill");
+    let file = d.join("mail-sort.zip");
+    skill::export(&rules(), &file).unwrap();
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&file).unwrap()).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("mail-sort/SKILL.md").unwrap(), &mut text).unwrap();
+    assert!(text.starts_with("---\nname: mail-sort\ndescription: "));
+    assert!(zip.by_name("mail-sort/mailsort.json").is_ok());
 }
 
 #[test]

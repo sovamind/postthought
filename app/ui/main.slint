@@ -1,4 +1,4 @@
-import { Button, CheckBox, ComboBox, LineEdit, SpinBox, TabWidget, AboutSlint, ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, SpinBox, TabWidget, AboutSlint, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
 
 component Field inherits HorizontalLayout {
     in property <string> label;
@@ -7,10 +7,12 @@ component Field inherits HorizontalLayout {
     @children
 }
 
+export struct Category { name: string, on: bool }
+
 export component MainWindow inherits Window {
     title: "Mail Sort";
     preferred-width: 600px;
-    preferred-height: 560px;
+    preferred-height: 600px;
 
     in-out property <int> provider: 0;
     in-out property <string> client-id;
@@ -28,6 +30,22 @@ export component MainWindow inherits Window {
     in property <string> status: "Choose a provider and sign in.";
     in-out property <bool> confirming;
 
+    in-out property <int> tab: 0;
+    in-out property <int> step: 0;
+    in-out property <string> accounts-text;
+    in property <[Category]> categories;
+    in-out property <string> custom-name;
+    in-out property <string> custom-from;
+    in-out property <string> custom-subject;
+    in property <string> added;
+    in-out property <bool> file-codes: true;
+    in-out property <bool> file-duplicates: true;
+    in property <string> setup-status;
+
+    callback toggle-category(int, bool);
+    callback add-category();
+    callback save-setup();
+    callback export-skill();
     callback provider-changed();
     callback sign-in();
     callback sign-out();
@@ -39,6 +57,70 @@ export component MainWindow inherits Window {
     callback cancel();
 
     TabWidget {
+        current-index <=> root.tab;
+        Tab {
+            title: "Setup";
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: "Step " + (root.step + 1) + " of 4: " + (root.step == 0 ? "Your accounts" : root.step == 1 ? "Your categories" : root.step == 2 ? "Filing" : "Save");
+                    font-weight: 700;
+                }
+                if root.step == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 8px;
+                    Text { text: "Which addresses receive mail here? One per line. For an alias, write alias=main address."; wrap: word-wrap; }
+                    TextEdit { text <=> root.accounts-text; }
+                }
+                if root.step == 1: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 6px;
+                    Text { text: "Tick the categories to use."; }
+                    ScrollView {
+                        VerticalLayout {
+                            alignment: start;
+                            for c[i] in root.categories: CheckBox { text: c.name; checked: c.on; toggled => { root.toggle-category(i, self.checked); } }
+                        }
+                    }
+                    Text { text: "Add your own. Separate words with commas."; }
+                    Field { label: "Name"; LineEdit { text <=> root.custom-name; } }
+                    Field { label: "Sender contains"; LineEdit { text <=> root.custom-from; } }
+                    Field { label: "Subject contains"; LineEdit { text <=> root.custom-subject; } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Add category"; clicked => { root.add-category(); } }
+                        Text { text: root.added; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+                if root.step == 2: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Sorting files mail into Processed by year and quarter."; wrap: word-wrap; }
+                    CheckBox { text: "File sign-in and reset codes into Codes"; checked <=> root.file-codes; }
+                    CheckBox { text: "File repeat copies into Processed/Duplicates"; checked <=> root.file-duplicates; }
+                }
+                if root.step == 3: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Save your answers. Then, on the Sort tab: sign in, Set up folders, Test, and Run on All mail for the first bulk pass."; wrap: word-wrap; }
+                    HorizontalLayout { spacing: 8px; alignment: start;
+                        Button { text: "Save setup"; enabled: !root.busy; clicked => { root.save-setup(); } }
+                        Button { text: "Export Claude skill..."; enabled: !root.busy; clicked => { root.export-skill(); } }
+                    }
+                }
+                Text { text: root.setup-status; wrap: word-wrap; }
+                HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: "Back"; enabled: root.step > 0; clicked => { root.step -= 1; } }
+                    Button { text: "Next"; enabled: root.step < 3; clicked => { root.step += 1; } }
+                }
+            }
+        }
         Tab {
             title: "Sort";
             VerticalLayout {
@@ -105,7 +187,7 @@ export component MainWindow inherits Window {
                 if root.provider == 0: Field { label: "Tenant"; LineEdit { text <=> root.tenant; placeholder-text: "common"; } }
                 if root.provider == 1: Field { label: "Client ID"; LineEdit { text <=> root.client-id; } }
                 if root.provider == 1: Field { label: "Client secret"; LineEdit { text <=> root.client-secret; input-type: password; } }
-                Button { text: "Open rules and accounts folder"; clicked => { root.open-settings(); } }
+                Button { text: "Open the folder with mailsort.json"; clicked => { root.open-settings(); } }
             }
         }
         Tab {

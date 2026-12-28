@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "setup_complete": false,
+  "accounts": [],
+  "file_codes": true,
+  "file_duplicates": true,
+  "code_subjects": [
+    "verification code",
+    "security code",
+    "one-time code",
+    "one-time passcode",
+    "one-time password",
+    "sign-in code",
+    "password reset",
+    "reset your password"
+  ],
+  "remove_tags": [],
+  "rules": [
+    {
+      "tags": [
+        "Action"
+      ],
+      "subject": [
+        "payment failed",
+        "payment declined",
+        "was declined",
+        "past due",
+        "overdue",
+        "action required"
+      ]
+    },
+    {
+      "tags": [
+        "Bills"
+      ],
+      "subject": [
+        "invoice",
+        "payment due",
+        "your bill"
+      ]
+    },
+    {
+      "tags": [
+        "Records"
+      ],
+      "subject": [
+        "statement",
+        "receipt",
+        "1099",
+        "w-2"
+      ]
+    },
+    {
+      "tags": [
+        "Orders"
+      ],
+      "subject": [
+        "your order",
+        "shipped",
+        "delivered",
+        "tracking number"
+      ]
+    },
+    {
+      "tags": [
+        "Account"
+      ],
+      "subject": [
+        "security alert",
+        "new sign-in",
+        "terms of",
+        "privacy policy",
+        "your account",
+        "welcome to"
+      ]
+    },
+    {
+      "tags": [
+        "Travel"
+      ],
+      "subject": [
+        "itinerary",
+        "reservation",
+        "booking",
+        "flight"
+      ]
+    },
+    {
+      "tags": [
+        "Alerts"
+      ],
+      "subject": [
+        "security alert",
+        "new sign-in",
+        "new login",
+        "new device",
+        "unusual",
+        "suspicious",
+        "password was changed",
+        "password changed",
+        "recovery",
+        "payment failed",
+        "payment declined",
+        "was declined",
+        "suspended"
+      ]
+    },
+    {
+      "tags": [
+        "Notifications"
+      ],
+      "from": [
+        "notification",
+        "@accounts.google.com",
+        "github.com",
+        "gitlab.com"
+      ],
+      "unless_tags": [
+        "Alerts"
+      ]
+    },
+    {
+      "tags": [
+        "Legal & Government"
+      ],
+      "from": [
+        ".gov"
+      ]
+    },
+    {
+      "tags": [
+        "Financial"
+      ],
+      "subject": [
+        "invoice",
+        "payment due",
+        "your bill",
+        "statement",
+        "receipt"
+      ]
+    },
+    {
+      "tags": [
+        "Financial"
+      ],
+      "from": [
+        "paypal.com",
+        "americanexpress.com",
+        "capitalone",
+        "bankofamerica.com",
+        "usbank"
+      ]
+    },
+    {
+      "tags": [
+        "Orders"
+      ],
+      "from": [
+        "amazon.com",
+        "ebay.com",
+        "etsy.com"
+      ]
+    },
+    {
+      "tags": [
+        "Job Search"
+      ],
+      "from": [
+        "indeed.com",
+        "ziprecruiter.com",
+        "jobalerts-noreply@linkedin.com",
+        "jobs-noreply@linkedin.com"
+      ]
+    },
+    {
+      "tags": [
+        "Newsletters"
+      ],
+      "subject": [
+        "newsletter"
+      ]
+    },
+    {
+      "tags": [
+        "Promotions"
+      ],
+      "has_header": "list-unsubscribe",
+      "unless_tags": [
+        "Orders",
+        "Financial",
+        "Records",
+        "Job Search",
+        "Alerts"
+      ],
+      "subject": [
+        "% off",
+        " sale",
+        "deals",
+        "discount",
+        "coupon",
+        "clearance",
+        "promo",
+        "save $",
+        "free shipping",
+        "new release",
+        "just released"
+      ]
+    },
+    {
+      "tags": [
+        "Mailing Lists"
+      ],
+      "has_header": "list-id"
+    },
+    {
+      "tags": [
+        "Feed"
+      ],
+      "has_header": "list-unsubscribe",
+      "unless_tags": [
+        "Mailing Lists"
+      ],
+      "only_without_topic": true
+    }
+  ]
+}

@@ -30,6 +30,9 @@ pub struct Folder {
 
 impl Folder {
     pub fn name(&self) -> String {
+        if self.path.is_empty() {
+            return "All mail".into();
+        }
         self.path.join("/")
     }
 }

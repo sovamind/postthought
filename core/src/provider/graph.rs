@@ -190,10 +190,15 @@ impl Mailbox for Graph {
             }
         }
         out.sort_by_key(|f| key(&f.path));
+        // The whole mailbox, including Sent. An empty path covers every folder.
+        out.insert(0, Folder { id: String::new(), path: vec![], count: 0, protected: false });
         Ok(out)
     }
 
     async fn scan(&mut self, folder: &Folder, each: &mut dyn FnMut(Vec<Result<Message>>) -> bool) -> Result<()> {
+        if folder.id.is_empty() {
+            return Ok(());
+        }
         let mut next = Some(format!(
             "/me/mailFolders/{}/messages?$top=100&$select=id,subject,from,toRecipients,ccRecipients,categories,\
              receivedDateTime,sentDateTime,internetMessageId,isDraft\

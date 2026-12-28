@@ -7,13 +7,18 @@ It never deletes mail. **Test** changes nothing and writes reports of what **Run
 
 ## What Run does
 
-- **Tag:** adds Outlook categories or Gmail labels, using `rules.toml` and `accounts.txt`.
+- **Tag:** adds Outlook categories or Gmail labels, using `mailsort.json`.
 - **Sort:** files mail into `Processed/2020s/2026/Q4` (by date), sign-in codes into
   `Codes`, and repeat copies into `Processed/Duplicates`. In Gmail these are labels,
   and filed mail leaves the inbox.
 - Drafts are left alone. Trash, junk and outbox are skipped unless chosen.
 
 ## First use
+
+The program opens on **Setup**, a short interview: your addresses, the categories to use
+(including your own), and what to file apart. Your answers are saved in `mailsort.json`
+beside the program. For the first bulk pass, choose **All mail**; in Outlook that
+includes Sent.
 
 Each service needs an app registration of your own. The console wording below has not
 been checked against the current screens.
@@ -38,9 +43,18 @@ changes report, and press **Run**.
 
 ## Files
 
-The "Open rules and accounts folder" button shows `rules.toml`, `accounts.txt` and
-`settings.toml`. Sign-in tokens are kept in the system keychain, not in these files.
-`settings.toml` holds the Google client secret as plain text.
+`mailsort.json` holds your accounts and rules, and no secrets. It sits beside the program,
+or in your config folder when that one cannot be written to; the last saved copy is kept
+as `mailsort.bak`. `settings.toml`, in the config folder, holds the client IDs and the
+Google client secret as plain text. Sign-in tokens are kept in the system keychain.
+
+## Claude skill
+
+**Export Claude skill** saves `mail-sort.zip`: instructions plus a copy of your rules, so
+Claude can tag and file new mail the same way. Add it in Claude under Customize, Skills
+(claude.ai/customize/skills). It has not been tried with a live Claude account, and what
+it can change depends on the mail connector. Export again after changing your rules; the
+copy inside the skill does not update itself. The zip holds your addresses.
 
 The Linux build was made on Ubuntu 24.04 and needs that release or newer. It needs
 `libxkbcommon-x11` and a keychain service (GNOME Keyring or KWallet).

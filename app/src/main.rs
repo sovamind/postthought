@@ -5,10 +5,14 @@ use mailsort_core::auth::{self, OAuthApp, Token};
 use mailsort_core::config::{self, Settings};
 use mailsort_core::engine::{self, Job, Options, Stats};
 use mailsort_core::model::Folder;
-use mailsort_core::plan::Actions;
+use mailsort_core::plan::{Accounts, Actions};
 use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
+use mailsort_core::rules::{Account, Custom, Rules, word_list};
+use mailsort_core::skill;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -134,8 +138,11 @@ impl Worker {
                 Ok(format!("{made} sorting folders are in place."))
             }
             Command::Run { folder, options } => {
-                let rules = config::load_rules(&self.dir)?;
-                let accounts = config::load_accounts(&self.dir)?;
+                let rules = config::load_rules(&config::sidecar_path(&self.dir))?;
+                if !rules.setup_complete {
+                    anyhow::bail!("Finish the Setup tab first.");
+                }
+                let accounts = Accounts::from_list(&rules.accounts);
                 let report = options.report_dir.clone();
                 let (provider, session, folders) = self.session.as_mut().context("Sign in first.")?;
                 let source = folders.get(folder).context("Choose a folder.")?.clone();
@@ -193,14 +200,126 @@ fn show_settings(ui: &MainWindow, s: &Settings) {
     ui.set_client_secret(s.google_client_secret.as_str().into());
 }
 
+fn account_text(list: &[Account]) -> String {
+    list.iter()
+        .map(|a| if a.tag == a.address { a.address.clone() } else { format!("{}={}", a.address, a.tag) })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The profile with the Setup tab's answers applied.
+fn answers(ui: &MainWindow, mut rules: Rules, custom: &[Custom]) -> Rules {
+    rules.accounts = Accounts::parse(&ui.get_accounts_text())
+        .0
+        .into_iter()
+        .map(|(address, tag)| Account { address, tag })
+        .collect();
+    let mut keep: Vec<String> = ui.get_categories().iter().filter(|c| c.on).map(|c| c.name.to_string()).collect();
+    keep.extend(custom.iter().map(|c| c.name.clone()));
+    rules.choose(&keep, custom);
+    rules.file_codes = ui.get_file_codes();
+    rules.file_duplicates = ui.get_file_duplicates();
+    rules.setup_complete = true;
+    rules
+}
+
+/// Fills the Setup tab from the saved profile.
+fn show_profile(ui: &MainWindow, rules: &Rules) -> Rc<VecModel<Category>> {
+    ui.set_accounts_text(account_text(&rules.accounts).into());
+    let list: Vec<Category> = rules.categories().into_iter().map(|(n, on)| Category { name: n.into(), on }).collect();
+    let model = Rc::new(VecModel::from(list));
+    ui.set_categories(ModelRc::from(model.clone()));
+    ui.set_file_codes(rules.file_codes);
+    ui.set_file_duplicates(rules.file_duplicates);
+    model
+}
+
+/// Saves the Setup answers to `mailsort.json` and returns the profile.
+fn save_profile(ui: &MainWindow, path: &Path, custom: &mut Vec<Custom>) -> Result<Rules> {
+    let rules = answers(ui, config::load_rules(path)?, custom);
+    config::save_rules(path, &rules)?;
+    custom.clear();
+    ui.set_added(SharedString::new());
+    show_profile(ui, &rules);
+    Ok(rules)
+}
+
 fn main() -> Result<()> {
     let dir = config::data_dir()?;
     let settings = Settings::load(&dir)?;
-    // Write the starting rules and accounts files so they can be edited.
-    config::load_rules(&dir).map(drop).unwrap_or_else(|e| eprintln!("{e:#}"));
-    config::load_accounts(&dir)?;
+    let sidecar = config::sidecar_path(&dir);
 
     let ui = MainWindow::new()?;
+    match config::load_rules(&sidecar) {
+        Ok(rules) => {
+            show_profile(&ui, &rules);
+            // First run opens on the interview.
+            ui.set_tab(if rules.setup_complete { 1 } else { 0 });
+        }
+        Err(e) => ui.set_setup_status(format!("Could not read the settings: {e:#}").into()),
+    }
+    let custom = Rc::new(RefCell::new(Vec::<Custom>::new()));
+    ui.on_toggle_category({
+        let weak = ui.as_weak();
+        move |i, on| {
+            let Some(ui) = weak.upgrade() else { return };
+            let model = ui.get_categories();
+            if let Some(mut c) = model.row_data(i as usize) {
+                c.on = on;
+                model.set_row_data(i as usize, c);
+            }
+        }
+    });
+    ui.on_add_category({
+        let weak = ui.as_weak();
+        let custom = custom.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let c = Custom {
+                name: ui.get_custom_name().trim().replace(',', " "),
+                from: word_list(&ui.get_custom_from()),
+                subject: word_list(&ui.get_custom_subject()),
+            };
+            if c.name.is_empty() || (c.from.is_empty() && c.subject.is_empty()) {
+                ui.set_setup_status("Give a name and at least one sender or subject word.".into());
+                return;
+            }
+            custom.borrow_mut().push(c);
+            let names: Vec<String> = custom.borrow().iter().map(|c| c.name.clone()).collect();
+            ui.set_added(format!("Added: {}", names.join(", ")).into());
+            ui.set_custom_name(SharedString::new());
+            ui.set_custom_from(SharedString::new());
+            ui.set_custom_subject(SharedString::new());
+            ui.set_setup_status(SharedString::new());
+        }
+    });
+    ui.on_save_setup({
+        let weak = ui.as_weak();
+        let custom = custom.clone();
+        let sidecar = sidecar.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let text = match save_profile(&ui, &sidecar, &mut custom.borrow_mut()) {
+                Ok(_) => format!("Saved to {}", sidecar.display()),
+                Err(e) => format!("Could not save: {e:#}"),
+            };
+            ui.set_setup_status(text.into());
+        }
+    });
+    ui.on_export_skill({
+        let weak = ui.as_weak();
+        let sidecar = sidecar.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(to) = rfd::FileDialog::new().set_file_name("mail-sort.zip").save_file() else { return };
+            let done = save_profile(&ui, &sidecar, &mut custom.borrow_mut()).and_then(|r| skill::export(&r, &to));
+            let text = match done {
+                Ok(()) => format!("Saved {}. In Claude, add it under Customize, Skills.", to.display()),
+                Err(e) => format!("Could not export: {e:#}"),
+            };
+            ui.set_setup_status(text.into());
+        }
+    });
     show_settings(&ui, &settings);
     let report_dir = if settings.report_dir.is_empty() {
         directories::UserDirs::new()
@@ -320,7 +439,7 @@ fn main() -> Result<()> {
     });
     ui.on_open_settings({
         let weak = ui.as_weak();
-        let dir = dir.clone();
+        let dir = sidecar.parent().map(Path::to_path_buf).unwrap_or_else(|| dir.clone());
         move || {
             if let Err(e) = open::that(&dir)
                 && let Some(ui) = weak.upgrade()

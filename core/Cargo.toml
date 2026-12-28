@@ -1,6 +1,6 @@
 [package]
 name = "mailsort-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
@@ -24,6 +24,7 @@ tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "i
 toml = "1.2.3"
 url = "2.5.9"
 webpki-roots = "1.0.12"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 wiremock = "0.6.5"
