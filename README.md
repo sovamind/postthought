@@ -20,26 +20,100 @@ The program opens on **Setup**, a short interview: your addresses, the categorie
 beside the program. For the first bulk pass, choose **All mail**; in Outlook that
 includes Sent.
 
-Each service needs an app registration of your own. The console wording below has not
-been checked against the current screens.
+## API access setup
 
-**Microsoft** (Entra admin center, App registrations, New registration)
-1. Under Authentication, add the "Mobile and desktop applications" platform with the
-   redirect address `http://localhost`.
-2. Under API permissions, add the delegated permission `Mail.ReadWrite`.
-3. Copy the Application (client) ID into Settings. Enter your tenant ID if the
-   registration is for one organization only.
+Neither service lets a program read mail until you register it. You register your own
+copy once, then paste the values into Mail Sort's **Settings** tab. These steps follow
+Microsoft's and Google's documentation as read on December 28, 2026. They have not been
+clicked through with a live account, so expect small differences in wording.
 
-**Google** (Google Cloud console)
-1. Enable the Gmail API.
-2. Set up the consent screen and add your address as a test user.
-3. Create an OAuth client ID of type "Desktop app"; copy the ID and secret into Settings.
+### Microsoft (Outlook and Microsoft 365)
 
-While the Google app is in "Testing", Google ends the sign-in after 7 days. Offering it
-to other people needs Google's review of the `gmail.modify` permission.
+You need a Microsoft Entra tenant and at least the Application Developer role in it.
 
-Then: Sign in, choose a folder, set a small change limit, press **Test**, read the
-changes report, and press **Run**.
+1. Sign in to the Entra admin center, https://entra.microsoft.com. With more than one
+   tenant, switch to the right one with the **Settings** (gear) icon at the top.
+2. Go to **Entra ID > App registrations > New registration**.
+3. Name it, for example `Mail Sort`.
+4. Choose **Supported account types**:
+
+   | Mailboxes you will sort | Choose | Tenant box in Mail Sort |
+   |---|---|---|
+   | Work accounts in your own organization only | Single tenant only | your tenant ID |
+   | Work accounts in several organizations | Multiple Entra ID tenants | empty |
+   | Work accounts and outlook.com or hotmail.com | Any Entra ID Tenant + Personal Microsoft accounts | empty |
+   | outlook.com or hotmail.com only | Personal accounts only | `consumers` |
+
+5. Select **Register**. On **Overview**, copy the **Application (client) ID**, and the
+   **Directory (tenant) ID** if you chose single tenant.
+6. Open **Authentication**, select **Add Redirect URI**, choose **Mobile and desktop
+   applications**, enter `http://localhost` as a custom redirect URI, and **Configure**.
+   Use `localhost`, not `127.0.0.1`: the program listens on a port that changes, and
+   Microsoft ignores the port for `localhost`. No client secret is needed.
+7. Open **API permissions > Add a permission > Microsoft Graph > Delegated
+   permissions**, tick `Mail.ReadWrite`, and select **Add permissions**.
+8. If your organization does not let users approve apps themselves, an administrator
+   selects **Grant admin consent** on the same page.
+9. In Mail Sort, **Settings**: paste the client ID, set **Tenant** as in the table, then
+   **Sign in** on the Sort tab.
+
+### Google (Gmail and Google Workspace)
+
+1. In the Google Cloud console, https://console.cloud.google.com, create a project or
+   pick one.
+2. Go to **APIs & Services > Library**, open **Gmail API**, and select **Enable**.
+3. Go to **Google Auth platform > Branding** and select **Get Started**. Enter an app
+   name and support email, choose the audience, enter a contact email, accept Google's
+   user data policy, and select **Create**.
+   - **Internal:** only accounts in your own Google Workspace organization.
+   - **External:** anyone else, including every gmail.com account.
+4. For External, go to **Audience > Test users > Add users** and add each address you
+   will sort.
+5. Go to **Data Access > Add or Remove Scopes**, add
+   `https://www.googleapis.com/auth/gmail.modify`, and **Save**.
+6. Go to **Google Auth platform > Clients > Create Client**. Set **Application type** to
+   **Desktop app**, name it, and select **Create**.
+7. **Copy the client ID and the client secret now.** Google shows the full secret only
+   when it is created. If you lose it, open the client and select **Add Secret**.
+8. In Mail Sort, choose **Gmail**, paste both under **Settings**, then **Sign in** on the
+   Sort tab. Google warns that the app is unverified, because it is your own
+   registration and Google has not reviewed it.
+
+**The 7-day limit.** While an External app's status is **Testing**, the sign-in expires
+after 7 days and only listed test users can use it (up to 100). To stop the weekly
+sign-in, go to **Audience** and select **Publish app**. It stays unverified, keeps the
+warning, and is capped at 100 users for the life of the project. Offering it to more
+people needs Google's verification of the `gmail.modify` scope.
+
+Google's help center also describes a **Personal** user type with no weekly expiry,
+limited to the account that created it. The developer setup guide lists only Internal
+and External, so you may not see it.
+
+### If sign-in fails
+
+| Message | Likely cause |
+|---|---|
+| Microsoft: reply address or redirect URI does not match | Step 6: the URI must be `http://localhost` under Mobile and desktop applications |
+| Microsoft: application is not configured as multi-tenant | Single tenant registration with the Tenant box empty |
+| Microsoft: needs admin approval | Step 8 |
+| Google: access blocked, app not completed verification | The address is not listed under Test users |
+| Google: Gmail API has not been used or is disabled | Step 2 |
+
+### Official documentation
+
+- https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app
+- https://learn.microsoft.com/en-us/entra/identity-platform/reply-url
+- https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-access-web-apis
+- https://developers.google.com/workspace/guides/enable-apis
+- https://developers.google.com/workspace/guides/configure-oauth-consent
+- https://developers.google.com/workspace/guides/create-credentials
+- https://support.google.com/cloud/answer/15549945
+- https://support.google.com/cloud/answer/15549257
+
+## Using it
+
+Sign in, choose a folder, set a small change limit, press **Test**, read the changes
+report, and press **Run**.
 
 ## Files
 
