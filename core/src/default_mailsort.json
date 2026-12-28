@@ -222,5 +222,7 @@
       ],
       "only_without_topic": true
     }
-  ]
+  ],
+  "code_tag": "Account",
+  "folder_by": "quarter"
 }

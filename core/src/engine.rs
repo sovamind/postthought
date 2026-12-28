@@ -1,6 +1,6 @@
 //! Scan, plan, then apply, with a log and reports.
 use crate::model::{Change, Folder};
-use crate::plan::{Accounts, Actions, decide};
+use crate::plan::{Accounts, Actions, date_folder, decide};
 use crate::provider::Mailbox;
 use crate::rules::Rules;
 use anyhow::{Context, Result};
@@ -115,19 +115,28 @@ pub struct Job<'a> {
 }
 
 /// The sorting folders that should exist ahead of time: this year and next.
-pub fn setup_folders(year: i32) -> Vec<Vec<String>> {
-    let mut out = vec![vec!["Codes".to_string()], vec!["Processed".into(), "Duplicates".into()]];
+pub fn setup_folders(year: i32, rules: &Rules) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    if rules.file_codes {
+        out.push(vec!["Codes".into()]);
+    }
+    if rules.file_duplicates {
+        out.push(vec!["Processed".into(), "Duplicates".into()]);
+    }
     for y in [year, year + 1] {
-        for q in 1..=4 {
-            out.push(vec!["Processed".into(), format!("{}0s", y / 10), y.to_string(), format!("Q{q}")]);
+        for month in 1..=12 {
+            let path = date_folder(y, month, rules.folder_by);
+            if !out.contains(&path) {
+                out.push(path);
+            }
         }
     }
     out
 }
 
-pub async fn setup<M: Mailbox>(mailbox: &mut M) -> Result<usize> {
+pub async fn setup<M: Mailbox>(mailbox: &mut M, rules: &Rules) -> Result<usize> {
     mailbox.folders().await?;
-    let list = setup_folders(Local::now().year());
+    let list = setup_folders(Local::now().year(), rules);
     for path in &list {
         mailbox.ensure(path).await?;
     }

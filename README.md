@@ -8,15 +8,18 @@ It never deletes mail. **Test** changes nothing and writes reports of what **Run
 ## What Run does
 
 - **Tag:** adds Outlook categories or Gmail labels, using `mailsort.json`.
-- **Sort:** files mail into `Processed/2020s/2026/Q4` (by date), sign-in codes into
+- **Sort:** files mail into `Processed/2020s/2026/Q4` (by year, quarter or month, as chosen in Setup), sign-in codes into
   `Codes`, and repeat copies into `Processed/Duplicates`. In Gmail these are labels,
   and filed mail leaves the inbox.
 - Drafts are left alone. Trash, junk and outbox are skipped unless chosen.
 
 ## First use
 
-The program opens on **Setup**, a short interview: your addresses, the categories to use
-(including your own), and what to file apart. Your answers are saved in `mailsort.json`
+The program opens on **Setup**, a short interview: your addresses; which categories you
+need (rename any, add your own); then, one category at a time, the companies, subject
+words and mailing lists that belong in it; whether date folders go by year, quarter (the default) or month;
+and what to file apart. The package's
+`mailsort.json` holds generic starting categories to edit. Your answers are saved in `mailsort.json`
 beside the program. For the first bulk pass, choose **All mail**; in Outlook that
 includes Sent.
 
@@ -34,6 +37,8 @@ You need a Microsoft Entra tenant and at least the Application Developer role in
 1. Sign in to the Entra admin center, https://entra.microsoft.com. With more than one
    tenant, switch to the right one with the **Settings** (gear) icon at the top.
 2. Go to **Entra ID > App registrations > New registration**.
+   Make a new one. The **Enterprise applications** list shows other publishers' apps that
+   your tenant has approved; do not use one of those.
 3. Name it, for example `Mail Sort`.
 4. Choose **Supported account types**:
 

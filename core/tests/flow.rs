@@ -5,7 +5,7 @@ use mailsort_core::engine::{Job, Options};
 use mailsort_core::model::{Folder, Message};
 use mailsort_core::plan::{Accounts, Actions, decide};
 use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use mailsort_core::rules::{Custom, Rules, word_list};
+use mailsort_core::rules::{Draft, FolderBy, Rules};
 use mailsort_core::skill;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -53,26 +53,50 @@ fn temp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn sidecar_saves_loads_and_takes_setup_answers() {
+fn sidecar_saves_loads_and_takes_interview_answers() {
     assert!(rules().rules.len() > 10);
     assert!(Rules::parse(r#"{"tagz": []}"#).is_err());
     let d = temp("cfg");
     let file = d.join("mailsort.json");
     let mut r = config::load_rules(&file).unwrap();
     assert!(!r.setup_complete);
-    let keep: Vec<String> = r.categories().into_iter().map(|c| c.0).filter(|c| c != "Travel").collect();
-    let custom = Custom { name: "Clients".into(), from: word_list("Acme.example, "), subject: vec![] };
-    r.choose(&keep, &[custom]);
-    assert!(r.categories().contains(&("Travel".to_string(), false)));
-    let custom_at = r.rules.iter().position(|x| x.tags == ["Clients"]).unwrap();
-    assert!(custom_at < r.rules.iter().position(|x| x.has_header.is_some()).unwrap());
+
+    // Untouched answers keep the same categories and words.
+    let before = r.drafts();
+    r.set_drafts(&before);
+    let after = r.drafts();
+    assert_eq!(before.len(), after.len());
+    for x in &before {
+        let y = after.iter().find(|y| y.name == x.name).unwrap();
+        assert_eq!((&x.from, &x.subject, x.on), (&y.from, &y.subject, y.on), "{}", x.name);
+    }
+
+    let mut drafts = r.drafts();
+    let at = |d: &[Draft], n: &str| d.iter().position(|x| x.name == n).unwrap();
+    let i = at(&drafts, "Travel");
+    drafts[i].on = false;
+    let i = at(&drafts, "Orders");
+    drafts[i].name = "Shopping".into();
+    drafts[i].from = "Amazon.com\n\nebay.com".into();
+    let i = at(&drafts, "Bills");
+    drafts[i].subject.clear();
+    let mut new = Draft::new();
+    new.name = "Clubs".into();
+    new.lists = "club.groups.example".into();
+    drafts.push(new);
+    r.set_drafts(&drafts);
+
+    let rule = |n: &str| r.rules.iter().find(|x| x.tags == [n]);
+    assert_eq!(rule("Shopping").unwrap().from, ["amazon.com", "ebay.com"]);
+    // No words left: the rule goes rather than matching everything.
+    assert!(rule("Bills").is_none());
+    assert!(rule("Travel").is_none());
+    assert!(rule("Mailing Lists").is_some());
+    assert!(rule("Promotions").unwrap().unless_tags.contains(&"Shopping".to_string()));
+    let pos = |n: &str| r.rules.iter().position(|x| x.tags == [n]).unwrap();
+    assert!(pos("Clubs") < pos("Mailing Lists"));
     config::save_rules(&file, &r).unwrap();
     assert_eq!(config::load_rules(&file).unwrap(), r);
-    // Ticking Travel again brings its rule back once.
-    let mut keep = keep;
-    keep.extend(["Travel".into(), "Clients".into()]);
-    r.choose(&keep, &[]);
-    assert_eq!(r.rules.iter().filter(|x| x.tags.iter().any(|t| t == "Travel")).count(), 1);
 }
 
 #[test]
@@ -186,4 +210,15 @@ async fn gmail_labels_and_leaves_inbox() {
     let body: Value = serde_json::from_slice(&edit.body).unwrap();
     assert_eq!(body["removeLabelIds"], json!(["INBOX"]));
     assert_eq!(body["addLabelIds"], json!(["Label_Bills", "Label_Financial", "Label_Processed/2020s/2026/Q1"]));
+}
+
+#[test]
+fn date_folders_follow_the_choice() {
+    use mailsort_core::engine::setup_folders;
+    let mut r = rules();
+    for (by, last, count) in [(FolderBy::Year, "Processed/2020s/2027", 4), (FolderBy::Quarter, "Processed/2020s/2027/Q4", 10), (FolderBy::Month, "Processed/2020s/2027/12", 26)] {
+        r.folder_by = by;
+        let list = setup_folders(2026, &r);
+        assert_eq!((list.last().unwrap().join("/"), list.len()), (last.to_string(), count));
+    }
 }

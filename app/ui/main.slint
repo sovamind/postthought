@@ -7,12 +7,13 @@ component Field inherits HorizontalLayout {
     @children
 }
 
-export struct Category { name: string, on: bool }
+export struct Category { name: string, on: bool, hint: string }
 
 export component MainWindow inherits Window {
     title: "Mail Sort";
+    icon: @image-url("../assets/icon.png");
     preferred-width: 600px;
-    preferred-height: 600px;
+    preferred-height: 640px;
 
     in-out property <int> provider: 0;
     in-out property <string> client-id;
@@ -34,16 +35,22 @@ export component MainWindow inherits Window {
     in-out property <int> step: 0;
     in-out property <string> accounts-text;
     in property <[Category]> categories;
-    in-out property <string> custom-name;
-    in-out property <string> custom-from;
-    in-out property <string> custom-subject;
-    in property <string> added;
+    in property <string> match-title;
+    in property <string> match-note;
+    in-out property <string> match-from;
+    in-out property <string> match-subject;
+    in-out property <string> match-lists;
+    in-out property <int> folder-by: 1;
     in-out property <bool> file-codes: true;
     in-out property <bool> file-duplicates: true;
     in property <string> setup-status;
 
     callback toggle-category(int, bool);
+    callback rename-category(int, string);
     callback add-category();
+    callback next();
+    callback back();
+    callback skip-matching();
     callback save-setup();
     callback export-skill();
     callback provider-changed();
@@ -64,7 +71,7 @@ export component MainWindow inherits Window {
                 padding: 12px;
                 spacing: 8px;
                 Text {
-                    text: "Step " + (root.step + 1) + " of 4: " + (root.step == 0 ? "Your accounts" : root.step == 1 ? "Your categories" : root.step == 2 ? "Filing" : "Save");
+                    text: "Step " + (root.step + 1) + " of 5: " + (root.step == 0 ? "Your accounts" : root.step == 1 ? "Which categories do you need?" : root.step == 2 ? "What goes in each?" : root.step == 3 ? "Filing" : "Save");
                     font-weight: 700;
                 }
                 if root.step == 0: VerticalLayout {
@@ -76,32 +83,50 @@ export component MainWindow inherits Window {
                 if root.step == 1: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 6px;
-                    Text { text: "Tick the categories to use."; }
+                    Text { text: "Tick what you want. Change any name. Add your own at the bottom."; wrap: word-wrap; }
                     ScrollView {
                         VerticalLayout {
                             alignment: start;
-                            for c[i] in root.categories: CheckBox { text: c.name; checked: c.on; toggled => { root.toggle-category(i, self.checked); } }
+                            spacing: 4px;
+                            for c[i] in root.categories: HorizontalLayout {
+                                spacing: 8px;
+                                padding-right: 16px;
+                                CheckBox { checked: c.on; toggled => { root.toggle-category(i, self.checked); } }
+                                LineEdit {
+                                    width: 180px;
+                                    text: c.name;
+                                    placeholder-text: "Category name";
+                                    edited(t) => { root.rename-category(i, t); }
+                                }
+                                Text { text: c.hint; vertical-alignment: center; overflow: elide; }
+                            }
                         }
                     }
-                    Text { text: "Add your own. Separate words with commas."; }
-                    Field { label: "Name"; LineEdit { text <=> root.custom-name; } }
-                    Field { label: "Sender contains"; LineEdit { text <=> root.custom-from; } }
-                    Field { label: "Subject contains"; LineEdit { text <=> root.custom-subject; } }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Button { text: "Add category"; clicked => { root.add-category(); } }
-                        Text { text: root.added; vertical-alignment: center; overflow: elide; }
-                    }
+                    HorizontalLayout { alignment: start; Button { text: "Add category"; clicked => { root.add-category(); } } }
                 }
                 if root.step == 2: VerticalLayout {
                     vertical-stretch: 1;
+                    spacing: 6px;
+                    Text { text: root.match-title; font-weight: 700; }
+                    Text { text: root.match-note; wrap: word-wrap; }
+                    Text { text: "Companies or senders, one per line (amazon.com, @mybank, billing@)"; wrap: word-wrap; }
+                    TextEdit { text <=> root.match-from; }
+                    Text { text: "Words in the subject, one per line"; }
+                    TextEdit { text <=> root.match-subject; }
+                    Text { text: "Mailing lists, one per line (list address or List-Id)"; }
+                    TextEdit { text <=> root.match-lists; }
+                    HorizontalLayout { alignment: start; Button { text: "Skip the other categories"; clicked => { root.skip-matching(); } } }
+                }
+                if root.step == 3: VerticalLayout {
+                    vertical-stretch: 1;
                     spacing: 8px;
                     alignment: start;
-                    Text { text: "Sorting files mail into Processed by year and quarter."; wrap: word-wrap; }
+                    Text { text: "Sorting files mail into Processed, in folders by:"; wrap: word-wrap; }
+                    ComboBox { model: ["Year", "Quarter", "Month"]; current-index <=> root.folder-by; }
                     CheckBox { text: "File sign-in and reset codes into Codes"; checked <=> root.file-codes; }
                     CheckBox { text: "File repeat copies into Processed/Duplicates"; checked <=> root.file-duplicates; }
                 }
-                if root.step == 3: VerticalLayout {
+                if root.step == 4: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 8px;
                     alignment: start;
@@ -116,8 +141,8 @@ export component MainWindow inherits Window {
                     vertical-stretch: 0;
                     spacing: 8px;
                     alignment: end;
-                    Button { text: "Back"; enabled: root.step > 0; clicked => { root.step -= 1; } }
-                    Button { text: "Next"; enabled: root.step < 3; clicked => { root.step += 1; } }
+                    Button { text: "Back"; enabled: root.step > 0; clicked => { root.back(); } }
+                    Button { text: "Next"; enabled: root.step < 4; clicked => { root.next(); } }
                 }
             }
         }
@@ -145,7 +170,7 @@ export component MainWindow inherits Window {
                     label: "Folder or label";
                     ComboBox { model: root.folders; current-index <=> root.folder; enabled: !root.busy && root.signed-in; }
                 }
-                CheckBox { text: "Sort: file into Processed by year and quarter"; checked <=> root.sort; enabled: !root.busy; toggled => { root.confirming = false; } }
+                CheckBox { text: "Sort: file into Processed by date"; checked <=> root.sort; enabled: !root.busy; toggled => { root.confirming = false; } }
                 CheckBox { text: "Tag: add categories or labels"; checked <=> root.tag; enabled: !root.busy; toggled => { root.confirming = false; } }
                 CheckBox { text: "Save log and report"; checked <=> root.save-report; enabled: !root.busy; }
                 Field {

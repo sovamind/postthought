@@ -1,6 +1,6 @@
 //! Decides what happens to one message. No network or disk here.
 use crate::model::{Change, Message};
-use crate::rules::{Rules, Tags};
+use crate::rules::{FolderBy, Rules, Tags};
 use chrono::{DateTime, Datelike, Utc};
 use std::collections::HashMap;
 
@@ -77,14 +77,15 @@ fn account_tags(m: &Message, accounts: &Accounts, headers: &str, from: &str, tag
     }
 }
 
-pub fn quarter_folder(date: DateTime<Utc>) -> Vec<String> {
-    let y = date.year();
-    vec![
-        "Processed".into(),
-        format!("{}0s", y / 10),
-        y.to_string(),
-        format!("Q{}", (date.month() - 1) / 3 + 1),
-    ]
+/// `Processed/2020s/2026`, with a quarter or month under it when chosen.
+pub fn date_folder(year: i32, month: u32, by: FolderBy) -> Vec<String> {
+    let mut path = vec!["Processed".into(), format!("{}0s", year / 10), year.to_string()];
+    match by {
+        FolderBy::Year => {}
+        FolderBy::Quarter => path.push(format!("Q{}", (month - 1) / 3 + 1)),
+        FolderBy::Month => path.push(format!("{month:02}")),
+    }
+    path
 }
 
 pub fn usable_date(date: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
@@ -135,7 +136,9 @@ pub fn decide(
         }
         account_tags(m, accounts, &headers, &from, &mut tags);
         if code {
-            tags.add("Account");
+            if !rules.code_tag.is_empty() {
+                tags.add(&rules.code_tag);
+            }
         } else {
             rules.apply(&mut tags, &subject, &from, &headers);
         }
@@ -153,7 +156,7 @@ pub fn decide(
         } else if file_code {
             Some(vec!["Codes".to_string()])
         } else {
-            usable_date(m.date, Utc::now()).map(quarter_folder)
+            usable_date(m.date, Utc::now()).map(|d| date_folder(d.year(), d.month(), rules.folder_by))
         };
         move_to = target.filter(|t| *t != m.folder);
     }

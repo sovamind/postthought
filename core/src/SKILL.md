@@ -25,7 +25,8 @@ except those in `remove_tags`. Match text without regard to case.
 1. Account tag: if the sender is in `accounts`, add that entry's `tag`. Then, if the
    message sits in a folder named after an address, use that address's tag. Otherwise
    add the tag of the first `accounts` address found among the recipients.
-2. If the subject contains any of `code_subjects`, add `Account` and no other topic tag.
+2. If the subject contains any of `code_subjects`, add the
+   `code_tag` category and no other topic tag.
 3. Otherwise apply `rules` in order. A rule matches when any of its `subject`, `from`
    or `header` words is found (a rule with none of the three matches every message),
    and all of these hold: the `has_header` header is present if given; the sender has
@@ -39,8 +40,11 @@ If the headers cannot be read, do not apply rules that depend on them, and say s
 - A repeat copy of a message (same Message-ID) goes to `Processed/Duplicates`, when
   `file_duplicates` is true.
 - A code message goes to `Codes`, when `file_codes` is true.
-- Everything else goes to `Processed/<decade>s/<year>/Q<quarter>` by received date,
-  for example `Processed/2020s/2026/Q4`.
+- Everything else is filed by received date according to `folder_by`: `year` gives
+  `Processed/2020s/2026`, `quarter` gives `Processed/2020s/2026/Q4`, and `month` gives
+  `Processed/2020s/2026/12`.
+- A folder list may come back in pages. Read every page before saying a folder is
+  missing.
 - In Gmail these are labels, and filing removes the `INBOX` label.
 
 ## Changing the rules

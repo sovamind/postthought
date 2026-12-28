@@ -7,9 +7,9 @@ use mailsort_core::engine::{self, Job, Options, Stats};
 use mailsort_core::model::Folder;
 use mailsort_core::plan::{Accounts, Actions};
 use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use mailsort_core::rules::{Account, Custom, Rules, word_list};
+use mailsort_core::rules::{Account, Draft, FolderBy, Rules, question};
 use mailsort_core::skill;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -128,9 +128,10 @@ impl Worker {
                 Ok("Signed out.".into())
             }
             Command::SetUp => {
+                let rules = config::load_rules(&config::sidecar_path(&self.dir))?;
                 let (_, session, folders) = self.session.as_mut().context("Sign in first.")?;
                 let made = with_mailbox!(session, m => {
-                    let n = engine::setup(m).await?;
+                    let n = engine::setup(m, &rules).await?;
                     *folders = m.folders().await?;
                     n
                 });
@@ -207,40 +208,113 @@ fn account_text(list: &[Account]) -> String {
         .join("\n")
 }
 
-/// The profile with the Setup tab's answers applied.
-fn answers(ui: &MainWindow, mut rules: Rules, custom: &[Custom]) -> Rules {
+/// The interview's answers while it is open.
+#[derive(Default)]
+struct Interview {
+    drafts: Vec<Draft>,
+    /// Which ticked category the matching step is on.
+    at: usize,
+}
+
+impl Interview {
+    fn ticked(&self) -> Vec<usize> {
+        (0..self.drafts.len())
+            .filter(|&i| self.drafts[i].on && !self.drafts[i].name.trim().is_empty())
+            .collect()
+    }
+
+    fn list(&self, ui: &MainWindow) {
+        let list: Vec<Category> = self
+            .drafts
+            .iter()
+            .map(|d| Category { name: d.name.as_str().into(), on: d.on, hint: question(&d.was).into() })
+            .collect();
+        ui.set_categories(ModelRc::new(VecModel::from(list)));
+    }
+
+    /// Shows the current category's words.
+    fn show_match(&self, ui: &MainWindow) {
+        let ticked = self.ticked();
+        let Some(d) = ticked.get(self.at).map(|&i| &self.drafts[i]) else { return };
+        ui.set_match_title(format!("{} of {}: {}", self.at + 1, ticked.len(), d.name).into());
+        let note = if d.automatic {
+            "Filled automatically from the message headers. Leave the boxes empty to keep it that way."
+        } else {
+            "Any one match puts a message here. Edit anything below."
+        };
+        ui.set_match_note(note.into());
+        ui.set_match_from(d.from.as_str().into());
+        ui.set_match_subject(d.subject.as_str().into());
+        ui.set_match_lists(d.lists.as_str().into());
+    }
+
+    fn keep_match(&mut self, ui: &MainWindow) {
+        if let Some(&i) = self.ticked().get(self.at) {
+            let d = &mut self.drafts[i];
+            d.from = ui.get_match_from().into();
+            d.subject = ui.get_match_subject().into();
+            d.lists = ui.get_match_lists().into();
+        }
+    }
+
+    fn step(&mut self, ui: &MainWindow, forward: bool) {
+        let step = ui.get_step();
+        if step == 2 {
+            self.keep_match(ui);
+            let next = if forward { Some(self.at + 1) } else { self.at.checked_sub(1) };
+            if let Some(n) = next.filter(|&n| n < self.ticked().len()) {
+                self.at = n;
+                self.show_match(ui);
+                return;
+            }
+        }
+        let mut to = if forward { step + 1 } else { step - 1 };
+        if to == 2 {
+            if self.ticked().is_empty() {
+                to = if forward { 3 } else { 1 };
+            } else {
+                self.at = if forward { 0 } else { self.ticked().len() - 1 };
+                self.show_match(ui);
+            }
+        }
+        ui.set_step(to.clamp(0, 4));
+    }
+}
+
+/// Fills the Setup tab from the saved profile.
+fn show_profile(ui: &MainWindow, rules: &Rules, interview: &mut Interview) {
+    ui.set_accounts_text(account_text(&rules.accounts).into());
+    interview.drafts = rules.drafts();
+    interview.at = 0;
+    interview.list(ui);
+    ui.set_folder_by(match rules.folder_by {
+        FolderBy::Year => 0,
+        FolderBy::Quarter => 1,
+        FolderBy::Month => 2,
+    });
+    ui.set_file_codes(rules.file_codes);
+    ui.set_file_duplicates(rules.file_duplicates);
+}
+
+/// Saves the Setup answers to `mailsort.json` and returns the profile.
+fn save_profile(ui: &MainWindow, path: &Path, interview: &mut Interview) -> Result<Rules> {
+    let mut rules = config::load_rules(path)?;
     rules.accounts = Accounts::parse(&ui.get_accounts_text())
         .0
         .into_iter()
         .map(|(address, tag)| Account { address, tag })
         .collect();
-    let mut keep: Vec<String> = ui.get_categories().iter().filter(|c| c.on).map(|c| c.name.to_string()).collect();
-    keep.extend(custom.iter().map(|c| c.name.clone()));
-    rules.choose(&keep, custom);
+    rules.set_drafts(&interview.drafts);
+    rules.folder_by = match ui.get_folder_by() {
+        0 => FolderBy::Year,
+        2 => FolderBy::Month,
+        _ => FolderBy::Quarter,
+    };
     rules.file_codes = ui.get_file_codes();
     rules.file_duplicates = ui.get_file_duplicates();
     rules.setup_complete = true;
-    rules
-}
-
-/// Fills the Setup tab from the saved profile.
-fn show_profile(ui: &MainWindow, rules: &Rules) -> Rc<VecModel<Category>> {
-    ui.set_accounts_text(account_text(&rules.accounts).into());
-    let list: Vec<Category> = rules.categories().into_iter().map(|(n, on)| Category { name: n.into(), on }).collect();
-    let model = Rc::new(VecModel::from(list));
-    ui.set_categories(ModelRc::from(model.clone()));
-    ui.set_file_codes(rules.file_codes);
-    ui.set_file_duplicates(rules.file_duplicates);
-    model
-}
-
-/// Saves the Setup answers to `mailsort.json` and returns the profile.
-fn save_profile(ui: &MainWindow, path: &Path, custom: &mut Vec<Custom>) -> Result<Rules> {
-    let rules = answers(ui, config::load_rules(path)?, custom);
     config::save_rules(path, &rules)?;
-    custom.clear();
-    ui.set_added(SharedString::new());
-    show_profile(ui, &rules);
+    show_profile(ui, &rules, interview);
     Ok(rules)
 }
 
@@ -250,56 +324,74 @@ fn main() -> Result<()> {
     let sidecar = config::sidecar_path(&dir);
 
     let ui = MainWindow::new()?;
+    let interview = Rc::new(RefCell::new(Interview::default()));
     match config::load_rules(&sidecar) {
         Ok(rules) => {
-            show_profile(&ui, &rules);
+            show_profile(&ui, &rules, &mut interview.borrow_mut());
             // First run opens on the interview.
             ui.set_tab(if rules.setup_complete { 1 } else { 0 });
         }
         Err(e) => ui.set_setup_status(format!("Could not read the settings: {e:#}").into()),
     }
-    let custom = Rc::new(RefCell::new(Vec::<Custom>::new()));
     ui.on_toggle_category({
-        let weak = ui.as_weak();
+        let interview = interview.clone();
         move |i, on| {
-            let Some(ui) = weak.upgrade() else { return };
-            let model = ui.get_categories();
-            if let Some(mut c) = model.row_data(i as usize) {
-                c.on = on;
-                model.set_row_data(i as usize, c);
+            if let Some(d) = interview.borrow_mut().drafts.get_mut(i as usize) {
+                d.on = on;
+            }
+        }
+    });
+    ui.on_rename_category({
+        let interview = interview.clone();
+        move |i, name| {
+            if let Some(d) = interview.borrow_mut().drafts.get_mut(i as usize) {
+                d.name = name.into();
             }
         }
     });
     ui.on_add_category({
         let weak = ui.as_weak();
-        let custom = custom.clone();
+        let interview = interview.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let c = Custom {
-                name: ui.get_custom_name().trim().replace(',', " "),
-                from: word_list(&ui.get_custom_from()),
-                subject: word_list(&ui.get_custom_subject()),
-            };
-            if c.name.is_empty() || (c.from.is_empty() && c.subject.is_empty()) {
-                ui.set_setup_status("Give a name and at least one sender or subject word.".into());
-                return;
+            let mut interview = interview.borrow_mut();
+            interview.drafts.insert(0, Draft::new());
+            interview.list(&ui);
+            ui.set_setup_status("Type the new category's name in the top row.".into());
+        }
+    });
+    let step = {
+        let weak = ui.as_weak();
+        let interview = interview.clone();
+        move |forward: bool| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_setup_status(SharedString::new());
+                interview.borrow_mut().step(&ui, forward);
             }
-            custom.borrow_mut().push(c);
-            let names: Vec<String> = custom.borrow().iter().map(|c| c.name.clone()).collect();
-            ui.set_added(format!("Added: {}", names.join(", ")).into());
-            ui.set_custom_name(SharedString::new());
-            ui.set_custom_from(SharedString::new());
-            ui.set_custom_subject(SharedString::new());
-            ui.set_setup_status(SharedString::new());
+        }
+    };
+    ui.on_next({
+        let step = step.clone();
+        move || step(true)
+    });
+    ui.on_back(move || step(false));
+    ui.on_skip_matching({
+        let weak = ui.as_weak();
+        let interview = interview.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                interview.borrow_mut().keep_match(&ui);
+                ui.set_step(3);
+            }
         }
     });
     ui.on_save_setup({
         let weak = ui.as_weak();
-        let custom = custom.clone();
+        let interview = interview.clone();
         let sidecar = sidecar.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let text = match save_profile(&ui, &sidecar, &mut custom.borrow_mut()) {
+            let text = match save_profile(&ui, &sidecar, &mut interview.borrow_mut()) {
                 Ok(_) => format!("Saved to {}", sidecar.display()),
                 Err(e) => format!("Could not save: {e:#}"),
             };
@@ -308,11 +400,12 @@ fn main() -> Result<()> {
     });
     ui.on_export_skill({
         let weak = ui.as_weak();
+        let interview = interview.clone();
         let sidecar = sidecar.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let Some(to) = rfd::FileDialog::new().set_file_name("mail-sort.zip").save_file() else { return };
-            let done = save_profile(&ui, &sidecar, &mut custom.borrow_mut()).and_then(|r| skill::export(&r, &to));
+            let done = save_profile(&ui, &sidecar, &mut interview.borrow_mut()).and_then(|r| skill::export(&r, &to));
             let text = match done {
                 Ok(()) => format!("Saved {}. In Claude, add it under Customize, Skills.", to.display()),
                 Err(e) => format!("Could not export: {e:#}"),
