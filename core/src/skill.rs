@@ -12,9 +12,9 @@ const SKILL: &str = include_str!("SKILL.md");
 pub fn export(rules: &Rules, to: &Path) -> Result<()> {
     let mut zip = ZipWriter::new(std::fs::File::create(to)?);
     let options = SimpleFileOptions::default();
-    zip.start_file("mail-sort/SKILL.md", options)?;
+    zip.start_file("post-thought/SKILL.md", options)?;
     zip.write_all(SKILL.as_bytes())?;
-    zip.start_file("mail-sort/mailsort.json", options)?;
+    zip.start_file("post-thought/postthought.json", options)?;
     zip.write_all(serde_json::to_string_pretty(rules)?.as_bytes())?;
     zip.finish()?;
     Ok(())

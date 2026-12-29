@@ -1,14 +1,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-//! The Mail Sort window. All mail work runs on a second thread.
+//! The PostThought window. All mail work runs on a second thread.
 use anyhow::{Context, Result};
-use mailsort_core::auth::{self, OAuthApp, Token};
-use mailsort_core::config::{self, Settings};
-use mailsort_core::engine::{self, Job, Options, Stats};
-use mailsort_core::model::Folder;
-use mailsort_core::plan::{Accounts, Actions};
-use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use mailsort_core::rules::{Account, Draft, FolderBy, Rules, question};
-use mailsort_core::skill;
+use postthought_core::auth::{self, OAuthApp, Token};
+use postthought_core::config::{self, Settings};
+use postthought_core::engine::{self, Job, Options, Stats};
+use postthought_core::model::Folder;
+use postthought_core::plan::{Accounts, Actions};
+use postthought_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
+use postthought_core::rules::{Account, Draft, FolderBy, Rules, question};
+use postthought_core::skill;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -296,7 +296,7 @@ fn show_profile(ui: &MainWindow, rules: &Rules, interview: &mut Interview) {
     ui.set_file_duplicates(rules.file_duplicates);
 }
 
-/// Saves the Setup answers to `mailsort.json` and returns the profile.
+/// Saves the Setup answers to `postthought.json` and returns the profile.
 fn save_profile(ui: &MainWindow, path: &Path, interview: &mut Interview) -> Result<Rules> {
     let mut rules = config::load_rules(path)?;
     rules.accounts = Accounts::parse(&ui.get_accounts_text())
@@ -320,6 +320,7 @@ fn save_profile(ui: &MainWindow, path: &Path, interview: &mut Interview) -> Resu
 
 fn main() -> Result<()> {
     let dir = config::data_dir()?;
+    config::adopt_old_files(&dir);
     let settings = Settings::load(&dir)?;
     let sidecar = config::sidecar_path(&dir);
 
@@ -404,7 +405,7 @@ fn main() -> Result<()> {
         let sidecar = sidecar.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let Some(to) = rfd::FileDialog::new().set_file_name("mail-sort.zip").save_file() else { return };
+            let Some(to) = rfd::FileDialog::new().set_file_name("post-thought.zip").save_file() else { return };
             let done = save_profile(&ui, &sidecar, &mut interview.borrow_mut()).and_then(|r| skill::export(&r, &to));
             let text = match done {
                 Ok(()) => format!("Saved {}. In Claude, add it under Customize, Skills.", to.display()),
@@ -418,7 +419,7 @@ fn main() -> Result<()> {
         directories::UserDirs::new()
             .and_then(|u| u.document_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| dir.clone())
-            .join("MailSort")
+            .join("PostThought")
             .display()
             .to_string()
     } else {

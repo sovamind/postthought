@@ -223,7 +223,7 @@ async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str) ->
         let text = String::from_utf8_lossy(&buf[..len]);
         let answer = parse_redirect(text.lines().next().unwrap_or(""), state);
         let page = if answer.is_some() {
-            "Mail Sort has your answer. You can close this tab."
+            "PostThought has your answer. You can close this tab."
         } else {
             "Nothing to do here."
         };
@@ -243,7 +243,7 @@ async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str) ->
 mod keychain {
     use anyhow::Result;
     use keyring::Entry;
-    const SERVICE: &str = "TekSolutions Mail Sort";
+    const SERVICE: &str = "TekSolutions PostThought";
     const PART: usize = 1000;
     const MAX_PARTS: usize = 16;
 

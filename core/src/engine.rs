@@ -77,7 +77,7 @@ impl Reports {
     fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let stamp = Local::now().format("%Y-%m-%d_%H%M%S").to_string();
-        let file = |name: &str| std::fs::File::create(dir.join(format!("MailSort_{stamp}{name}")));
+        let file = |name: &str| std::fs::File::create(dir.join(format!("PostThought_{stamp}{name}")));
         let mut changes = csv::Writer::from_writer(file("_changes.csv")?);
         changes.write_record(["Date", "From", "Subject", "Folder", "Move to", "Old tags", "New tags", "Mode"])?;
         let mut untagged = csv::Writer::from_writer(file("_untagged.csv")?);

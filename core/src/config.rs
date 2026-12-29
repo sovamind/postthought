@@ -16,7 +16,7 @@ pub struct Settings {
 }
 
 pub fn data_dir() -> Result<PathBuf> {
-    let dirs = directories::ProjectDirs::from("co", "TekSolutions", "MailSort")
+    let dirs = directories::ProjectDirs::from("co", "TekSolutions", "PostThought")
         .context("no home folder")?;
     let dir = dirs.config_dir().to_path_buf();
     std::fs::create_dir_all(&dir)?;
@@ -37,9 +37,9 @@ impl Settings {
     }
 }
 
-pub const SIDECAR: &str = "mailsort.json";
+pub const SIDECAR: &str = "postthought.json";
 
-/// `mailsort.json` sits beside the program. Where that folder cannot be
+/// `postthought.json` sits beside the program. Where that folder cannot be
 /// written to, it goes in the user's config folder instead.
 pub fn sidecar_path(data: &Path) -> PathBuf {
     let beside = std::env::current_exe()
@@ -60,6 +60,33 @@ fn writable(path: &Path) -> bool {
     ok
 }
 
+/// The app was called Mail Sort before 0.4.0. Brings that version's files over.
+pub fn adopt_old_files(data: &Path) {
+    let Some(old) = directories::ProjectDirs::from("co", "TekSolutions", "MailSort") else {
+        return;
+    };
+    let target = sidecar_path(data);
+    let beside = target.with_file_name("mailsort.json");
+    adopt(old.config_dir(), &beside, data, &target);
+}
+
+fn adopt(old: &Path, beside: &Path, data: &Path, target: &Path) {
+    for name in ["settings.toml", "seen-microsoft.json", "seen-google.json"] {
+        if !data.join(name).exists() {
+            let _ = std::fs::copy(old.join(name), data.join(name));
+        }
+    }
+    // The package ships starting categories; finished answers replace those.
+    let finished = |p: &Path| p.exists() && load_rules(p).is_ok_and(|r| r.setup_complete);
+    if finished(target) {
+        return;
+    }
+    let found = [beside.to_path_buf(), old.join("mailsort.json")].into_iter().find(|p| finished(p));
+    if let Some(rules) = found.and_then(|p| load_rules(&p).ok()) {
+        let _ = save_rules(target, &rules);
+    }
+}
+
 pub fn load_rules(path: &Path) -> Result<rules::Rules> {
     match std::fs::read_to_string(path) {
         Ok(t) => rules::Rules::parse(&t).with_context(|| format!("{}", path.display())),
@@ -77,4 +104,29 @@ pub fn save_rules(path: &Path, rules: &rules::Rules) -> Result<()> {
     }
     std::fs::rename(&tmp, path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finished_setup_from_the_old_name_is_kept() {
+        let root = std::env::temp_dir().join(format!("postthought-adopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, data) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(old.join("settings.toml"), "microsoft_client_id = \"abc\"").unwrap();
+        let mut mine = rules::Rules::defaults();
+        mine.setup_complete = true;
+        mine.remove_tags = vec!["Old".into()];
+        save_rules(&old.join("mailsort.json"), &mine).unwrap();
+        let target = data.join(SIDECAR);
+        save_rules(&target, &rules::Rules::defaults()).unwrap();
+
+        adopt(&old, &data.join("mailsort.json"), &data, &target);
+        assert_eq!(load_rules(&target).unwrap(), mine);
+        assert_eq!(Settings::load(&data).unwrap().microsoft_client_id, "abc");
+    }
 }

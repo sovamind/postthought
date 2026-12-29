@@ -1,12 +1,12 @@
 //! Whole runs against stand-in Graph and Gmail servers.
-use mailsort_core::auth::Token;
-use mailsort_core::config;
-use mailsort_core::engine::{Job, Options};
-use mailsort_core::model::{Folder, Message};
-use mailsort_core::plan::{Accounts, Actions, decide};
-use mailsort_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
-use mailsort_core::rules::{Draft, FolderBy, Rules};
-use mailsort_core::skill;
+use postthought_core::auth::Token;
+use postthought_core::config;
+use postthought_core::engine::{Job, Options};
+use postthought_core::model::{Folder, Message};
+use postthought_core::plan::{Accounts, Actions, decide};
+use postthought_core::provider::{Mailbox, gmail::Gmail, graph::Graph};
+use postthought_core::rules::{Draft, FolderBy, Rules};
+use postthought_core::skill;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,7 +37,7 @@ fn job<'a>(rules: &'a Rules, accounts: &'a Accounts, dry_run: bool, dir: &std::p
     }
 }
 
-async fn run<M: Mailbox>(m: &mut M, source: &str, dry_run: bool, dir: &std::path::Path) -> mailsort_core::engine::Stats {
+async fn run<M: Mailbox>(m: &mut M, source: &str, dry_run: bool, dir: &std::path::Path) -> postthought_core::engine::Stats {
     let rules = rules();
     let accounts = Accounts::parse("me@example.com\nold@example.com=me@example.com\n");
     let folders = m.folders().await.unwrap();
@@ -46,7 +46,7 @@ async fn run<M: Mailbox>(m: &mut M, source: &str, dry_run: bool, dir: &std::path
 }
 
 fn temp(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("mailsort-test-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("postthought-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -57,7 +57,7 @@ fn sidecar_saves_loads_and_takes_interview_answers() {
     assert!(rules().rules.len() > 10);
     assert!(Rules::parse(r#"{"tagz": []}"#).is_err());
     let d = temp("cfg");
-    let file = d.join("mailsort.json");
+    let file = d.join("postthought.json");
     let mut r = config::load_rules(&file).unwrap();
     assert!(!r.setup_complete);
 
@@ -102,13 +102,13 @@ fn sidecar_saves_loads_and_takes_interview_answers() {
 #[test]
 fn skill_zip_holds_the_skill_and_rules() {
     let d = temp("skill");
-    let file = d.join("mail-sort.zip");
+    let file = d.join("post-thought.zip");
     skill::export(&rules(), &file).unwrap();
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&file).unwrap()).unwrap();
     let mut text = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name("mail-sort/SKILL.md").unwrap(), &mut text).unwrap();
-    assert!(text.starts_with("---\nname: mail-sort\ndescription: "));
-    assert!(zip.by_name("mail-sort/mailsort.json").is_ok());
+    std::io::Read::read_to_string(&mut zip.by_name("post-thought/SKILL.md").unwrap(), &mut text).unwrap();
+    assert!(text.starts_with("---\nname: post-thought\ndescription: "));
+    assert!(zip.by_name("post-thought/postthought.json").is_ok());
 }
 
 #[test]
@@ -214,7 +214,7 @@ async fn gmail_labels_and_leaves_inbox() {
 
 #[test]
 fn date_folders_follow_the_choice() {
-    use mailsort_core::engine::setup_folders;
+    use postthought_core::engine::setup_folders;
     let mut r = rules();
     for (by, last, count) in [(FolderBy::Year, "Processed/2020s/2027", 4), (FolderBy::Quarter, "Processed/2020s/2027/Q4", 10), (FolderBy::Month, "Processed/2020s/2027/12", 26)] {
         r.folder_by = by;

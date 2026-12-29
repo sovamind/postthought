@@ -10,7 +10,7 @@ component Field inherits HorizontalLayout {
 export struct Category { name: string, on: bool, hint: string }
 
 export component MainWindow inherits Window {
-    title: "Mail Sort";
+    title: "PostThought";
     icon: @image-url("../assets/icon.png");
     preferred-width: 600px;
     preferred-height: 640px;
@@ -212,7 +212,7 @@ export component MainWindow inherits Window {
                 if root.provider == 0: Field { label: "Tenant"; LineEdit { text <=> root.tenant; placeholder-text: "common"; } }
                 if root.provider == 1: Field { label: "Client ID"; LineEdit { text <=> root.client-id; } }
                 if root.provider == 1: Field { label: "Client secret"; LineEdit { text <=> root.client-secret; input-type: password; } }
-                Button { text: "Open the folder with mailsort.json"; clicked => { root.open-settings(); } }
+                Button { text: "Open the folder with postthought.json"; clicked => { root.open-settings(); } }
             }
         }
         Tab {
@@ -221,7 +221,7 @@ export component MainWindow inherits Window {
                 padding: 12px;
                 alignment: start;
                 spacing: 12px;
-                Text { text: "Mail Sort by TekSolutions"; }
+                Text { text: "PostThought by TekSolutions"; }
                 // Slint's free license asks for this credit; it sets no size.
                 HorizontalLayout { alignment: start; AboutSlint { width: 120px; height: 80px; } }
             }

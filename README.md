@@ -1,4 +1,4 @@
-# Mail Sort
+# PostThought
 
 Tags and files mail in Outlook (Microsoft 365, through Microsoft Graph) and Gmail
 (through the Gmail API). For Windows and Linux. There is no Mac version; see FAQ.md.
@@ -7,11 +7,18 @@ It never deletes mail. **Test** changes nothing and writes reports of what **Run
 
 ## What Run does
 
-- **Tag:** adds Outlook categories or Gmail labels, using `mailsort.json`.
+- **Tag:** adds Outlook categories or Gmail labels, using `postthought.json`.
 - **Sort:** files mail into `Processed/2020s/2026/Q4` (by year, quarter or month, as chosen in Setup), sign-in codes into
   `Codes`, and repeat copies into `Processed/Duplicates`. In Gmail these are labels,
   and filed mail leaves the inbox.
 - Drafts are left alone. Trash, junk and outbox are skipped unless chosen.
+
+## Upgrading from Mail Sort
+
+PostThought was called Mail Sort before version 0.4.0. Your settings and finished setup
+are copied over the first time it starts; if you kept `mailsort.json` in another folder,
+put it beside the new program. Sign in again once. Remove the old `mail-sort` skill in
+Claude if you added it, and export the new one.
 
 ## First use
 
@@ -19,14 +26,14 @@ The program opens on **Setup**, a short interview: your addresses; which categor
 need (rename any, add your own); then, one category at a time, the companies, subject
 words and mailing lists that belong in it; whether date folders go by year, quarter (the default) or month;
 and what to file apart. The package's
-`mailsort.json` holds generic starting categories to edit. Your answers are saved in `mailsort.json`
+`postthought.json` holds generic starting categories to edit. Your answers are saved in `postthought.json`
 beside the program. For the first bulk pass, choose **All mail**; in Outlook that
 includes Sent.
 
 ## API access setup
 
 Neither service lets a program read mail until you register it. You register your own
-copy once, then paste the values into Mail Sort's **Settings** tab. These steps follow
+copy once, then paste the values into PostThought's **Settings** tab. These steps follow
 Microsoft's and Google's documentation as read on December 28, 2026. They have not been
 clicked through with a live account, so expect small differences in wording.
 
@@ -39,10 +46,10 @@ You need a Microsoft Entra tenant and at least the Application Developer role in
 2. Go to **Entra ID > App registrations > New registration**.
    Make a new one. The **Enterprise applications** list shows other publishers' apps that
    your tenant has approved; do not use one of those.
-3. Name it, for example `Mail Sort`.
+3. Name it, for example `PostThought`.
 4. Choose **Supported account types**:
 
-   | Mailboxes you will sort | Choose | Tenant box in Mail Sort |
+   | Mailboxes you will sort | Choose | Tenant box in PostThought |
    |---|---|---|
    | Work accounts in your own organization only | Single tenant only | your tenant ID |
    | Work accounts in several organizations | Multiple Entra ID tenants | empty |
@@ -59,7 +66,7 @@ You need a Microsoft Entra tenant and at least the Application Developer role in
    permissions**, tick `Mail.ReadWrite`, and select **Add permissions**.
 8. If your organization does not let users approve apps themselves, an administrator
    selects **Grant admin consent** on the same page.
-9. In Mail Sort, **Settings**: paste the client ID, set **Tenant** as in the table, then
+9. In PostThought, **Settings**: paste the client ID, set **Tenant** as in the table, then
    **Sign in** on the Sort tab.
 
 ### Google (Gmail and Google Workspace)
@@ -80,7 +87,7 @@ You need a Microsoft Entra tenant and at least the Application Developer role in
    **Desktop app**, name it, and select **Create**.
 7. **Copy the client ID and the client secret now.** Google shows the full secret only
    when it is created. If you lose it, open the client and select **Add Secret**.
-8. In Mail Sort, choose **Gmail**, paste both under **Settings**, then **Sign in** on the
+8. In PostThought, choose **Gmail**, paste both under **Settings**, then **Sign in** on the
    Sort tab. Google warns that the app is unverified, because it is your own
    registration and Google has not reviewed it.
 
@@ -122,14 +129,14 @@ report, and press **Run**.
 
 ## Files
 
-`mailsort.json` holds your accounts and rules, and no secrets. It sits beside the program,
+`postthought.json` holds your accounts and rules, and no secrets. It sits beside the program,
 or in your config folder when that one cannot be written to; the last saved copy is kept
-as `mailsort.bak`. `settings.toml`, in the config folder, holds the client IDs and the
+as `postthought.bak`. `settings.toml`, in the config folder, holds the client IDs and the
 Google client secret as plain text. Sign-in tokens are kept in the system keychain.
 
 ## Claude skill
 
-**Export Claude skill** saves `mail-sort.zip`: instructions plus a copy of your rules, so
+**Export Claude skill** saves `post-thought.zip`: instructions plus a copy of your rules, so
 Claude can tag and file new mail the same way. Add it in Claude under Customize, Skills
 (claude.ai/customize/skills). It has not been tried with a live Claude account, and what
 it can change depends on the mail connector. Export again after changing your rules; the
@@ -156,4 +163,4 @@ byte for byte the same.
 ## Credits
 
 The window is built with Slint, under its royalty-free license, which asks for the
-credit shown on the About tab. No license has been chosen for Mail Sort itself yet.
+credit shown on the About tab. No license has been chosen for PostThought itself yet.

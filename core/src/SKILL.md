@@ -1,12 +1,12 @@
 ---
-name: mail-sort
-description: Tag and file email the same way the Mail Sort app does, using the owner's saved rules. Use when asked to sort, tag, file, categorise or tidy mail in Outlook or Gmail, or to say how a message would be filed.
+name: post-thought
+description: Tag and file email the same way the PostThought app does, using the owner's saved rules. Use when asked to sort, tag, file, categorise or tidy mail in Outlook or Gmail, or to say how a message would be filed.
 ---
 
-# Mail Sort
+# PostThought
 
-The Mail Sort app does the bulk work. This skill handles new mail and questions, with
-the same rules. The rules are in `mailsort.json` beside this file. Read it first.
+The PostThought app does the bulk work. This skill handles new mail and questions, with
+the same rules. The rules are in `postthought.json` beside this file. Read it first.
 
 ## Safety
 
@@ -49,5 +49,5 @@ If the headers cannot be read, do not apply rules that depend on them, and say s
 
 ## Changing the rules
 
-`mailsort.json` here is a copy taken when the skill was exported. To change rules for
-good, change them in the Mail Sort app and export the skill again.
+`postthought.json` here is a copy taken when the skill was exported. To change rules for
+good, change them in the PostThought app and export the skill again.

@@ -3237,49 +3237,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mailsort"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "directories",
- "mailsort-core",
- "open",
- "rfd",
- "slint",
- "slint-build",
- "tokio",
- "winresource",
-]
-
-[[package]]
-name = "mailsort-core"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "csv",
- "directories",
- "futures",
- "google-gmail1",
- "hyper-rustls",
- "keyring",
- "open",
- "rand",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "toml",
- "url",
- "webpki-roots",
- "wiremock",
- "zip",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4263,6 +4220,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
+]
+
+[[package]]
+name = "postthought"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "directories",
+ "open",
+ "postthought-core",
+ "rfd",
+ "slint",
+ "slint-build",
+ "tokio",
+ "winresource",
+]
+
+[[package]]
+name = "postthought-core"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "csv",
+ "directories",
+ "futures",
+ "google-gmail1",
+ "hyper-rustls",
+ "keyring",
+ "open",
+ "rand",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "toml",
+ "url",
+ "webpki-roots",
+ "wiremock",
+ "zip",
 ]
 
 [[package]]

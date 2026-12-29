@@ -1,4 +1,4 @@
-//! Mail Sort: tag and file mail in Outlook (Microsoft Graph) and Gmail (Gmail API).
+//! PostThought: tag and file mail in Outlook (Microsoft Graph) and Gmail (Gmail API).
 pub mod auth;
 pub mod config;
 pub mod engine;

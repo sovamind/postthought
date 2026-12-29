@@ -43,7 +43,7 @@ pub enum FolderBy {
     Month,
 }
 
-/// Everything the user chose. Saved as `mailsort.json`; holds no secrets.
+/// Everything the user chose. Saved as `postthought.json`; holds no secrets.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rules {
@@ -83,7 +83,7 @@ impl Default for Rules {
     }
 }
 
-pub const DEFAULT_RULES: &str = include_str!("default_mailsort.json");
+pub const DEFAULT_RULES: &str = include_str!("default_postthought.json");
 
 /// One category as the setup interview shows it. Word lists hold one entry per line.
 #[derive(Clone, Debug, Default)]
