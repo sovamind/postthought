@@ -167,7 +167,7 @@ The Linux build was made on Ubuntu 24.04 and needs that release or newer. It nee
 ## Releases
 
 Pushing a tag that matches the version, such as `v0.4.0`, makes GitHub Actions build both
-packages and publish the release. Only the repository admin may create tags. Push the tag
+packages and publish the release. A tag such as `v0.4.0-rc.1` publishes a pre-release. Only the repository admin may create tags. Push the tag
 with Git, signed in as the admin; do not create it from the Releases page, which would
 publish an empty release first.
 

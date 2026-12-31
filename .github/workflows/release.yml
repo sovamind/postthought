@@ -1,4 +1,5 @@
 # Pushing a version tag such as v0.4.0 builds both packages and publishes a release.
+# A tag such as v0.4.0-rc.1 publishes a pre-release of that version.
 # A tag ruleset lets only the repository admin create tags, so the tag is the approval.
 name: Release
 on:
@@ -23,10 +24,11 @@ jobs:
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1
-          fi
-          echo "NAME=PostThought-$version-${{ matrix.os }}" >> "$GITHUB_ENV"
+          case "$GITHUB_REF_NAME" in
+            "v$version" | "v$version"-rc.[0-9]*) ;;
+            *) echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1 ;;
+          esac
+          echo "NAME=PostThought-${GITHUB_REF_NAME#v}-${{ matrix.os }}" >> "$GITHUB_ENV"
       - run: rustup update stable
       - if: matrix.os == 'linux'
         run: |
@@ -66,5 +68,6 @@ jobs:
         run: |
           cd dist
           sha256sum PostThought-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" PostThought-* SHA256SUMS \
+          case "$GITHUB_REF_NAME" in *-rc.*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" PostThought-* SHA256SUMS $pre \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PostThought $GITHUB_REF_NAME" --generate-notes
