@@ -33,12 +33,17 @@ choose **All mail**; in Outlook that includes Sent.
 
 ## API access setup
 
-Neither service lets a program read mail until you register it. You register your own
-copy once, then paste the values into PostThought's **Settings** tab. These steps follow
+Neither service lets a program read mail until it is registered. Microsoft's is built in
+(see below). For Google you register your own copy once, then paste the values into PostThought's **Settings** tab. These steps follow
 Microsoft's and Google's documentation as read on December 28, 2026. They have not been
 clicked through with a live account, so expect small differences in wording.
 
 ### Microsoft (Outlook and Microsoft 365)
+
+PostThought has its own app registration built in, application (client) ID
+`8968a7e4-5fd4-4c5a-b598-1aff525e37e2`, so **Settings** is already filled in and you can
+go straight to **Sign in**. Your organization may still have to approve the app. The
+steps below are only for using your own registration instead.
 
 You need a Microsoft Entra tenant and at least the Application Developer role in it.
 

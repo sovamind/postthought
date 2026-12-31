@@ -25,17 +25,25 @@ pub fn data_dir() -> Result<PathBuf> {
 
 impl Settings {
     pub fn load(dir: &Path) -> Result<Self> {
-        match std::fs::read_to_string(dir.join("settings.toml")) {
-            Ok(t) => Ok(toml::from_str(&t)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
+        let mut settings: Self = match std::fs::read_to_string(dir.join("settings.toml")) {
+            Ok(t) => toml::from_str(&t)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => return Err(e.into()),
+        };
+        if settings.microsoft_client_id.trim().is_empty() {
+            settings.microsoft_client_id = MICROSOFT_CLIENT_ID.into();
         }
+        Ok(settings)
     }
     pub fn save(&self, dir: &Path) -> Result<()> {
         std::fs::write(dir.join("settings.toml"), toml::to_string_pretty(self)?)?;
         Ok(())
     }
 }
+
+/// PostThought's own app registration, used unless Settings names another. A desktop
+/// app's ID is public; signing in uses PKCE and no secret.
+pub const MICROSOFT_CLIENT_ID: &str = "8968a7e4-5fd4-4c5a-b598-1aff525e37e2";
 
 pub const SIDECAR: &str = "postthought.json";
 
@@ -128,5 +136,17 @@ mod tests {
         adopt(&old, &data.join("mailsort.json"), &data, &target);
         assert_eq!(load_rules(&target).unwrap(), mine);
         assert_eq!(Settings::load(&data).unwrap().microsoft_client_id, "abc");
+    }
+
+    #[test]
+    fn blank_client_id_means_the_built_in_one() {
+        let dir = std::env::temp_dir().join(format!("pt-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(Settings::load(&dir).unwrap().microsoft_client_id, MICROSOFT_CLIENT_ID);
+        std::fs::write(dir.join("settings.toml"), "microsoft_client_id = \"\"\n").unwrap();
+        assert_eq!(Settings::load(&dir).unwrap().microsoft_client_id, MICROSOFT_CLIENT_ID);
+        std::fs::write(dir.join("settings.toml"), "microsoft_client_id = \"mine\"\n").unwrap();
+        assert_eq!(Settings::load(&dir).unwrap().microsoft_client_id, "mine");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
