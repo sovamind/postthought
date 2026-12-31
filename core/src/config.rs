@@ -25,7 +25,7 @@ pub fn data_dir() -> Result<PathBuf> {
 
 impl Settings {
     pub fn load(dir: &Path) -> Result<Self> {
-        let mut settings: Self = match std::fs::read_to_string(dir.join("settings.toml")) {
+        let mut settings: Self = match std::fs::read_to_string(settings_path(dir)) {
             Ok(t) => toml::from_str(&t)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e.into()),
@@ -36,7 +36,7 @@ impl Settings {
         Ok(settings)
     }
     pub fn save(&self, dir: &Path) -> Result<()> {
-        std::fs::write(dir.join("settings.toml"), toml::to_string_pretty(self)?)?;
+        std::fs::write(settings_path(dir), toml::to_string_pretty(self)?)?;
         Ok(())
     }
 }
@@ -45,20 +45,34 @@ impl Settings {
 /// app's ID is public; signing in uses PKCE and no secret.
 pub const MICROSOFT_CLIENT_ID: &str = "8968a7e4-5fd4-4c5a-b598-1aff525e37e2";
 
+pub const SETTINGS: &str = "settings.toml";
 pub const SIDECAR: &str = "postthought.json";
 
-/// `postthought.json` sits beside the program. Where that folder cannot be
-/// written to, it goes in the user's config folder instead.
-pub fn sidecar_path(data: &Path) -> PathBuf {
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|d| d.join(SIDECAR)));
-    let fallback = data.join(SIDECAR);
+/// Where a preference file is read from and saved to: the one beside the program if
+/// there is one, else the one in the user's config folder. When neither exists, a new
+/// one goes beside the program, or in the config folder where that cannot be written.
+fn preference_path(program: Option<&Path>, data: &Path, name: &str) -> PathBuf {
+    let beside = program.map(|d| d.join(name));
+    let fallback = data.join(name);
     match beside {
         Some(p) if p.exists() => p,
         Some(p) if !fallback.exists() && writable(&p) => p,
         _ => fallback,
     }
+}
+
+fn program_dir() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
+}
+
+/// `postthought.json`: accounts and rules.
+pub fn sidecar_path(data: &Path) -> PathBuf {
+    preference_path(program_dir().as_deref(), data, SIDECAR)
+}
+
+/// `settings.toml`: client IDs, tenant and report folder.
+pub fn settings_path(data: &Path) -> PathBuf {
+    preference_path(program_dir().as_deref(), data, SETTINGS)
 }
 
 fn writable(path: &Path) -> bool {
@@ -84,11 +98,11 @@ fn adopt(old: &Path, beside: &Path, data: &Path, target: &Path) {
             let _ = std::fs::copy(old.join(name), data.join(name));
         }
     }
-    // The package ships starting categories; finished answers replace those.
-    let finished = |p: &Path| p.exists() && load_rules(p).is_ok_and(|r| r.setup_complete);
-    if finished(target) {
+    // Never replace a file the user already has.
+    if target.exists() {
         return;
     }
+    let finished = |p: &Path| p.exists() && load_rules(p).is_ok_and(|r| r.setup_complete);
     let found = [beside.to_path_buf(), old.join("mailsort.json")].into_iter().find(|p| finished(p));
     if let Some(rules) = found.and_then(|p| load_rules(&p).ok()) {
         let _ = save_rules(target, &rules);
@@ -131,11 +145,15 @@ mod tests {
         mine.remove_tags = vec!["Old".into()];
         save_rules(&old.join("mailsort.json"), &mine).unwrap();
         let target = data.join(SIDECAR);
-        save_rules(&target, &rules::Rules::defaults()).unwrap();
 
         adopt(&old, &data.join("mailsort.json"), &data, &target);
         assert_eq!(load_rules(&target).unwrap(), mine);
         assert_eq!(Settings::load(&data).unwrap().microsoft_client_id, "abc");
+
+        // Running it again must not touch what is there now.
+        save_rules(&target, &rules::Rules::defaults()).unwrap();
+        adopt(&old, &data.join("mailsort.json"), &data, &target);
+        assert_eq!(load_rules(&target).unwrap(), rules::Rules::defaults());
     }
 
     #[test]
@@ -148,5 +166,24 @@ mod tests {
         std::fs::write(dir.join("settings.toml"), "microsoft_client_id = \"mine\"\n").unwrap();
         assert_eq!(Settings::load(&dir).unwrap().microsoft_client_id, "mine");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_beside_the_program_wins_and_is_saved_back_there() {
+        let root = std::env::temp_dir().join(format!("pt-prefs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (program, data) = (root.join("program"), root.join("data"));
+        std::fs::create_dir_all(&program).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        for name in [SETTINGS, SIDECAR] {
+            let at = |program: &Path| preference_path(Some(program), &data, name);
+            assert_eq!(at(&program), program.join(name), "new files go beside the program");
+            std::fs::write(data.join(name), "").unwrap();
+            assert_eq!(at(&program), data.join(name), "the only copy is used");
+            std::fs::write(program.join(name), "").unwrap();
+            assert_eq!(at(&program), program.join(name), "beside wins");
+            assert_eq!(at(&root.join("missing")), data.join(name), "unwritable folder");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

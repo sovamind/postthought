@@ -142,8 +142,14 @@ report, and press **Run**.
 
 `postthought.json` holds your accounts and rules, and no secrets. It sits beside the program,
 or in your config folder when that one cannot be written to; the last saved copy is kept
-as `postthought.bak`. `settings.toml`, in the config folder, holds the client IDs and the
+as `postthought.bak`. `settings.toml` holds the client IDs and the
 Google client secret as plain text. Sign-in tokens are kept in the system keychain.
+
+Both `postthought.json` and `settings.toml` are read from beside the program first, then
+from the config folder (`%APPDATA%\TekSolutions\PostThought\config` on Windows), and are
+saved back where they were read from. To keep a copy of PostThought self-contained, copy
+both files beside it. `settings.toml` holds the Google client secret if you entered one,
+so mind where that folder is synced or shared.
 
 ## Claude skill
 

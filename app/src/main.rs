@@ -464,7 +464,14 @@ fn main() -> Result<()> {
         let start = start.clone();
         move |interactive: bool| {
             let Some(ui) = weak.upgrade() else { return };
-            let settings = settings_from(&ui, Settings::load(&dir).unwrap_or_default());
+            // Saving over a file that could not be read would lose it.
+            let settings = match Settings::load(&dir) {
+                Ok(s) => settings_from(&ui, s),
+                Err(e) => {
+                    ui.set_status(format!("Could not read {}: {e:#}", config::settings_path(&dir).display()).into());
+                    return;
+                }
+            };
             if let Err(e) = settings.save(&dir) {
                 ui.set_status(format!("Could not save settings: {e:#}").into());
             }
