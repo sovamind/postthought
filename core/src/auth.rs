@@ -31,10 +31,30 @@ pub fn microsoft(client_id: &str, tenant: &str) -> OAuthApp {
         token_url: format!("{base}/token"),
         client_id: client_id.trim().into(),
         client_secret: None,
-        scopes: "offline_access https://graph.microsoft.com/Mail.ReadWrite".into(),
+        scopes: microsoft_scopes(tenant),
         redirect_host: "localhost",
         keychain_name: "microsoft",
     }
+}
+
+/// The delegated permissions on the app registration. Personal accounts have no
+/// `.Shared` permissions, so a `consumers` sign-in leaves them out.
+fn microsoft_scopes(tenant: &str) -> String {
+    const GRAPH: [&str; 8] = [
+        "User.Read",
+        "Mail.ReadWrite",
+        "Mail.ReadWrite.Shared",
+        "Mail.Send",
+        "Mail.Send.Shared",
+        "MailboxSettings.ReadWrite",
+        "Contacts.ReadWrite",
+        "Contacts.ReadWrite.Shared",
+    ];
+    let graph = GRAPH
+        .iter()
+        .filter(|s| !(tenant.eq_ignore_ascii_case("consumers") && s.ends_with(".Shared")))
+        .map(|s| format!("https://graph.microsoft.com/{s}"));
+    ["openid", "offline_access", "email", "profile"].map(String::from).into_iter().chain(graph).collect::<Vec<_>>().join(" ")
 }
 
 pub fn google(client_id: &str, client_secret: &str) -> OAuthApp {
@@ -284,6 +304,16 @@ mod keychain {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn microsoft_scopes_follow_the_account_type() {
+        let work = microsoft("id", "");
+        assert_eq!(work.scopes.split(' ').count(), 12);
+        assert!(work.scopes.contains("/Mail.Send.Shared"));
+        let personal = microsoft("id", "consumers");
+        assert_eq!(personal.scopes.split(' ').count(), 9);
+        assert!(!personal.scopes.contains(".Shared"));
+        assert!(personal.scopes.contains("/Mail.Send "));
+    }
     #[test]
     fn redirect_needs_matching_state() {
         assert!(parse_redirect("GET /?code=abc&state=wrong HTTP/1.1", "s").is_none());

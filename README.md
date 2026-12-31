@@ -63,7 +63,12 @@ You need a Microsoft Entra tenant and at least the Application Developer role in
    Use `localhost`, not `127.0.0.1`: the program listens on a port that changes, and
    Microsoft ignores the port for `localhost`. No client secret is needed.
 7. Open **API permissions > Add a permission > Microsoft Graph > Delegated
-   permissions**, tick `Mail.ReadWrite`, and select **Add permissions**.
+   permissions**, tick these, and select **Add permissions**: `Mail.ReadWrite`,
+   `Mail.ReadWrite.Shared`, `Mail.Send`, `Mail.Send.Shared`, `MailboxSettings.ReadWrite`,
+   `Contacts.ReadWrite`, `Contacts.ReadWrite.Shared`, `User.Read`, `openid`,
+   `offline_access`, `email` and `profile`. None of them needs admin consent. PostThought
+   does not yet send mail or use shared mailboxes or contacts; these are for planned
+   features. If you signed in before this list grew, sign out and sign in again.
 8. If your organization does not let users approve apps themselves, an administrator
    selects **Grant admin consent** on the same page.
 9. In PostThought, **Settings**: paste the client ID, set **Tenant** as in the table, then
