@@ -1,0 +1,2 @@
+# Same line endings on every system: some text files are built into the program.
+* text=auto eol=lf
