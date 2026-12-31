@@ -152,18 +152,24 @@ copy inside the skill does not update itself. The zip holds your addresses.
 The Linux build was made on Ubuntu 24.04 and needs that release or newer. It needs
 `libxkbcommon-x11` and a keychain service (GNOME Keyring or KWallet).
 
+## Releases
+
+Pushing a tag that matches the version, such as `v0.4.0`, makes GitHub Actions build both
+packages and publish the release. Only the repository admin may create tags. Push the tag
+with Git, signed in as the admin; do not create it from the Releases page, which would
+publish an empty release first.
+
+    git tag v0.4.0 origin/main
+    git push origin v0.4.0
+
 ## Building from source
 
 Each package holds the full source in `source/`, so you can read it and build your own
 copy instead of running the one supplied. Run `build.ps1` (Windows, in PowerShell) or
 `build.sh` (Linux). Both run the tests first and use the exact library versions in
 `Cargo.lock`. The libraries are downloaded from crates.io and are not in the package.
-`build.ps1` has not been run on Windows. If PowerShell blocks it, run
-`cargo build --release --locked` in the same folder.
-
-The supplied Windows program was cross-built on Linux with
-`cargo build --release --target x86_64-pc-windows-gnu`, so your own build will not be
-byte for byte the same.
+If PowerShell blocks `build.ps1`, run `cargo build --release --locked` in the same folder.
+Release packages are built by GitHub Actions, on Linux and Windows.
 
 ## Credits
 
