@@ -187,7 +187,11 @@ To cross-build the Windows program on Linux, run `./build-windows.sh`. Do not us
 `cargo build --target x86_64-pc-windows-gnu`: with an older GNU linker the program it
 makes crashes on start.
 
+## License
+
+PostThought is free software under the GNU General Public License, version 3 or (at your
+option) any later version. It comes with no warranty. See LICENSE.
+
 ## Credits
 
-The window is built with Slint, under its royalty-free license, which asks for the
-credit shown on the About tab. No license has been chosen for PostThought itself yet.
+The window is built with Slint, used under its GPL-3.0 license.
