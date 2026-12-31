@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
 #[derive(Clone, Debug)]
@@ -161,28 +161,87 @@ impl Token {
             url.to_string()
         };
         open::that(&url).context("could not open the browser")?;
-        let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(v4, v6, &state))
+        let (answer, mut browser) = tokio::time::timeout(Duration::from_secs(300), wait_for_code(v4, v6, &state))
             .await
             .context("sign-in timed out")??;
-        let reply = request_token(
-            &app,
-            &[
-                ("grant_type", "authorization_code"),
-                ("code", &code),
-                ("redirect_uri", &redirect),
-                ("code_verifier", &verifier),
-            ],
-        )
-        .await?;
-        let refresh = reply.refresh_token.ok_or_else(|| anyhow!("no refresh token returned"))?;
-        keychain::save(app.keychain_name, &refresh)?;
-        let state = State {
-            access: reply.access_token,
-            expires: Instant::now() + Duration::from_secs(reply.expires_in.unwrap_or(3600)),
-            refresh,
+        // The browser is left waiting so that its page can say how sign-in really ended.
+        let provider = if app.keychain_name == "google" { "Google" } else { "Microsoft" };
+        let cancelled = matches!(&answer, Err(e) if e.to_string().starts_with("sign-in refused: access_denied"));
+        let result = match answer {
+            Ok(code) => tokio::time::timeout(Duration::from_secs(60), finish(app, &code, &redirect, &verifier))
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("no answer from {provider} within a minute"))),
+            Err(e) => Err(e),
         };
-        Ok(Token { app: Some(Arc::new(app)), state: Arc::new(Mutex::new(state)) })
+        let page = result_page(provider, cancelled, result.as_ref().err().map(|e| format!("{e:#}")).as_deref());
+        respond(&mut browser, "200 OK", &page).await;
+        result
     }
+}
+
+/// Exchanges the code for tokens and stores the refresh token.
+async fn finish(app: OAuthApp, code: &str, redirect: &str, verifier: &str) -> Result<Token> {
+    let reply = request_token(
+        &app,
+        &[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirect), ("code_verifier", verifier)],
+    )
+    .await?;
+    let refresh = reply.refresh_token.ok_or_else(|| anyhow!("no refresh token returned"))?;
+    keychain::save(app.keychain_name, &refresh)?;
+    let state = State {
+        access: reply.access_token,
+        expires: Instant::now() + Duration::from_secs(reply.expires_in.unwrap_or(3600)),
+        refresh,
+    };
+    Ok(Token { app: Some(Arc::new(app)), state: Arc::new(Mutex::new(state)) })
+}
+
+/// The page the browser shows at the end. `problem` is `None` when sign-in worked.
+fn result_page(provider: &str, cancelled: bool, problem: Option<&str>) -> String {
+    let (colour, mark, title, advice) = match problem {
+        None => ("#1a7f37", "&#10003;", "You\u{2019}re signed in", "Go back to PostThought to carry on.".to_string()),
+        Some(_) if cancelled => (
+            "#9a6700",
+            "!",
+            "Sign-in was cancelled",
+            format!("{provider} did not give PostThought access. To try again, go back to PostThought and sign in."),
+        ),
+        Some(_) => (
+            "#b42318",
+            "&#10005;",
+            "Sign-in didn\u{2019}t work",
+            "Nothing in your mailbox was changed. Go back to PostThought and try signing in again.".to_string(),
+        ),
+    };
+    let detail = match problem {
+        Some(p) if !cancelled => format!("<details open><summary>What went wrong</summary><p>{}</p></details>", escape(p)),
+        _ => String::new(),
+    };
+    format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title} - PostThought</title><style>\
+:root{{color-scheme:light dark}}body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;\
+font:17px/1.55 system-ui,sans-serif;background:Canvas;color:CanvasText}}main{{max-width:30rem;padding:2rem;text-align:center}}\
+.mark{{width:4rem;height:4rem;margin:0 auto;border-radius:50%;background:{colour};color:#fff;font:700 2rem/4rem system-ui}}\
+h1{{font-size:1.6rem;margin:1.2rem 0 .4rem}}details{{margin-top:1.5rem;text-align:left;font-size:.85rem;opacity:.8;overflow-wrap:anywhere}}\
+small{{display:block;margin-top:1.5rem;opacity:.65}}</style></head><body><main><div class=\"mark\" aria-hidden=\"true\">{mark}</div>\
+<h1>{title}</h1><p>{advice}</p>{detail}<small>You can close this tab.</small></main></body></html>"
+    )
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Sends one page and closes. A browser that has gone away is not an error.
+async fn respond(stream: &mut TcpStream, status: &str, page: &str) {
+    let http = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}",
+        page.len()
+    );
+    stream.write_all(http.as_bytes()).await.ok();
+    stream.shutdown().await.ok();
 }
 
 pub fn sign_out(keychain_name: &str) -> Result<()> {
@@ -220,12 +279,14 @@ fn parse_redirect(line: &str, state: &str) -> Option<Result<String>> {
         return None;
     }
     if let Some(e) = get("error") {
-        return Some(Err(anyhow!("sign-in refused: {e}")));
+        let why = get("error_description").map(|d| format!(": {d}")).unwrap_or_default();
+        return Some(Err(anyhow!("sign-in refused: {e}{why}")));
     }
     get("code").map(Ok)
 }
 
-async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str) -> Result<String> {
+/// Waits for the redirect. Returns what it said and the connection, still unanswered.
+async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str) -> Result<(Result<String>, TcpStream)> {
     loop {
         let (mut stream, _) = match &v6 {
             Some(v6) => tokio::select! { a = v4.accept() => a?, b = v6.accept() => b? },
@@ -233,27 +294,18 @@ async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str) ->
         };
         let mut buf = vec![0u8; 16384];
         let mut len = 0;
-        while len < buf.len() && !buf[..len].contains(&b'\n') {
-            let n = stream.read(&mut buf[len..]).await?;
-            if n == 0 {
-                break;
+        // Read the whole request: closing with some of it unread can lose the reply.
+        // Browsers also open spare connections that send nothing, so do not wait long.
+        while len < buf.len() && !buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
+            match tokio::time::timeout(Duration::from_secs(10), stream.read(&mut buf[len..])).await {
+                Ok(Ok(n)) if n > 0 => len += n,
+                _ => break,
             }
-            len += n;
         }
         let text = String::from_utf8_lossy(&buf[..len]);
-        let answer = parse_redirect(text.lines().next().unwrap_or(""), state);
-        let page = if answer.is_some() {
-            "PostThought has your answer. You can close this tab."
-        } else {
-            "Nothing to do here."
-        };
-        let http = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
-            page.len()
-        );
-        stream.write_all(http.as_bytes()).await.ok();
-        if let Some(a) = answer {
-            return a;
+        match parse_redirect(text.lines().next().unwrap_or(""), state) {
+            Some(answer) => return Ok((answer, stream)),
+            None => respond(&mut stream, "404 Not Found", "Nothing to do here.").await,
         }
     }
 }
@@ -320,5 +372,31 @@ mod tests {
         assert!(parse_redirect("GET /favicon.ico HTTP/1.1", "s").is_none());
         assert_eq!(parse_redirect("GET /?code=a%2Fb&state=s HTTP/1.1", "s").unwrap().unwrap(), "a/b");
         assert!(parse_redirect("GET /?error=access_denied&state=s HTTP/1.1", "s").unwrap().is_err());
+    }
+    #[test]
+    fn result_page_tells_success_from_failure() {
+        assert!(result_page("Microsoft", false, None).contains("re signed in"));
+        assert!(result_page("Microsoft", true, Some("sign-in refused: access_denied")).contains("was cancelled"));
+        let failed = result_page("Google", false, Some("sign-in refused (400): <script>x</script>"));
+        assert!(failed.contains("work</h1>") && !failed.contains("re signed in"));
+        assert!(failed.contains("&lt;script&gt;") && !failed.contains("<script>"));
+    }
+    #[tokio::test]
+    async fn the_browser_waits_for_the_answer() {
+        let v4 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = v4.local_addr().unwrap().port();
+        let browser = tokio::spawn(async move {
+            let mut c = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            c.write_all(b"GET /?code=abc&state=s HTTP/1.1\r\nHost: localhost\r\n\r\n").await.unwrap();
+            let mut got = String::new();
+            c.read_to_string(&mut got).await.unwrap();
+            got
+        });
+        let (answer, mut stream) = wait_for_code(v4, None, "s").await.unwrap();
+        assert_eq!(answer.unwrap(), "abc");
+        assert!(!browser.is_finished());
+        respond(&mut stream, "200 OK", &result_page("Microsoft", false, None)).await;
+        let got = browser.await.unwrap();
+        assert!(got.starts_with("HTTP/1.1 200 OK") && got.contains("text/html") && got.ends_with("</html>"));
     }
 }
