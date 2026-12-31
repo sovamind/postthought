@@ -24,11 +24,12 @@ Claude if you added it, and export the new one.
 
 The program opens on **Setup**, a short interview: your addresses; which categories you
 need (rename any, add your own); then, one category at a time, the companies, subject
-words and mailing lists that belong in it; whether date folders go by year, quarter (the default) or month;
-and what to file apart. The package's
-`postthought.json` holds generic starting categories to edit. Your answers are saved in `postthought.json`
-beside the program. For the first bulk pass, choose **All mail**; in Outlook that
-includes Sent.
+words and mailing lists that belong in it; whether date folders go by year, quarter (the
+default) or month; and what to file apart. The package's `postthought.json.sample` holds
+generic starting categories. Packages have no `postthought.json`, so the first run opens
+the wizard. Your answers are saved in `postthought.json` beside the program. To start from
+the sample instead, copy it to `postthought.json` and edit it. For the first bulk pass,
+choose **All mail**; in Outlook that includes Sent.
 
 ## API access setup
 

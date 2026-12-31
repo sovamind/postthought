@@ -7,5 +7,6 @@ dir="dist/$1"
 rm -rf "$dir"
 mkdir -p "$dir/source"
 cp "$2" README.md FAQ.md "$dir/"
-cp core/src/default_postthought.json "$dir/postthought.json"
+# A sample only: with no postthought.json the program opens the setup wizard.
+cp core/src/default_postthought.json "$dir/postthought.json.sample"
 git archive HEAD | tar -x -C "$dir/source"

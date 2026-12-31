@@ -1,2 +1,7 @@
 /target
 /dist
+# Personal settings, written beside the program
+postthought.json
+postthought.bak
+postthought.tmp
+mailsort.json
