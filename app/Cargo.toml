@@ -1,13 +1,13 @@
 [package]
 name = "postthought"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
 anyhow = "1.0.105"
 directories = "6.0.0"
-postthought-core = { version = "0.4.0", path = "../core" }
+postthought-core = { version = "0.4.1", path = "../core" }
 open = "5.4.5"
 rfd = "0.18.0"
 slint = "1.19.1"
