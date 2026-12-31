@@ -196,19 +196,20 @@ async fn finish(app: OAuthApp, code: &str, redirect: &str, verifier: &str) -> Re
     Ok(Token { app: Some(Arc::new(app)), state: Arc::new(Mutex::new(state)) })
 }
 
+/// The program's icon, built into the page so it needs nothing from outside.
+const LOGO: &str = include_str!("../../app/assets/icon.svg");
+
 /// The page the browser shows at the end. `problem` is `None` when sign-in worked.
 fn result_page(provider: &str, cancelled: bool, problem: Option<&str>) -> String {
-    let (colour, mark, title, advice) = match problem {
-        None => ("#1a7f37", "&#10003;", "You\u{2019}re signed in", "Go back to PostThought to carry on.".to_string()),
+    let (colour, title, advice) = match problem {
+        None => ("CanvasText", "You\u{2019}re signed in", "Go back to PostThought to carry on.".to_string()),
         Some(_) if cancelled => (
             "#9a6700",
-            "!",
             "Sign-in was cancelled",
             format!("{provider} did not give PostThought access. To try again, go back to PostThought and sign in."),
         ),
         Some(_) => (
-            "#b42318",
-            "&#10005;",
+            "#d1242f",
             "Sign-in didn\u{2019}t work",
             "Nothing in your mailbox was changed. Go back to PostThought and try signing in again.".to_string(),
         ),
@@ -222,9 +223,9 @@ fn result_page(provider: &str, cancelled: bool, problem: Option<&str>) -> String
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title} - PostThought</title><style>\
 :root{{color-scheme:light dark}}body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;\
 font:17px/1.55 system-ui,sans-serif;background:Canvas;color:CanvasText}}main{{max-width:30rem;padding:2rem;text-align:center}}\
-.mark{{width:4rem;height:4rem;margin:0 auto;border-radius:50%;background:{colour};color:#fff;font:700 2rem/4rem system-ui}}\
-h1{{font-size:1.6rem;margin:1.2rem 0 .4rem}}details{{margin-top:1.5rem;text-align:left;font-size:.85rem;opacity:.8;overflow-wrap:anywhere}}\
-small{{display:block;margin-top:1.5rem;opacity:.65}}</style></head><body><main><div class=\"mark\" aria-hidden=\"true\">{mark}</div>\
+.logo svg{{width:5rem;height:5rem}}\
+h1{{font-size:1.6rem;margin:1.2rem 0 .4rem;color:{colour}}}details{{margin-top:1.5rem;text-align:left;font-size:.85rem;opacity:.8;overflow-wrap:anywhere}}\
+small{{display:block;margin-top:1.5rem;opacity:.65}}</style></head><body><main><div class=\"logo\" aria-hidden=\"true\">{LOGO}</div>\
 <h1>{title}</h1><p>{advice}</p>{detail}<small>You can close this tab.</small></main></body></html>"
     )
 }
@@ -375,7 +376,8 @@ mod tests {
     }
     #[test]
     fn result_page_tells_success_from_failure() {
-        assert!(result_page("Microsoft", false, None).contains("re signed in"));
+        let ok = result_page("Microsoft", false, None);
+        assert!(ok.contains("re signed in") && ok.contains("<svg "));
         assert!(result_page("Microsoft", true, Some("sign-in refused: access_denied")).contains("was cancelled"));
         let failed = result_page("Google", false, Some("sign-in refused (400): <script>x</script>"));
         assert!(failed.contains("work</h1>") && !failed.contains("re signed in"));
