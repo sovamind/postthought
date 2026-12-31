@@ -40,7 +40,8 @@ If the headers cannot be read, do not apply rules that depend on them, and say s
 - A repeat copy of a message (same Message-ID) goes to `Processed/Duplicates`, when
   `file_duplicates` is true.
 - A code message goes to `Codes`, when `file_codes` is true.
-- Everything else is filed by received date according to `folder_by`: `year` gives
+- Everything else is filed by received date, in the user's local time (not UTC), according
+  to `folder_by`: `year` gives
   `Processed/2020s/2026`, `quarter` gives `Processed/2020s/2026/Q4`, and `month` gives
   `Processed/2020s/2026/12`.
 - A folder list may come back in pages. Read every page before saying a folder is

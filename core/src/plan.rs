@@ -1,7 +1,7 @@
 //! Decides what happens to one message. No network or disk here.
 use crate::model::{Change, Message};
 use crate::rules::{FolderBy, Rules, Tags};
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Datelike, Local, TimeZone, Utc};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -88,6 +88,13 @@ pub fn date_folder(year: i32, month: u32, by: FolderBy) -> Vec<String> {
     path
 }
 
+/// The date folder for mail received at `date`, going by the calendar in `zone`:
+/// the evening of December 31 belongs to that year, though UTC may say the next.
+pub fn filing_folder<Z: TimeZone>(date: DateTime<Utc>, zone: &Z, by: FolderBy) -> Vec<String> {
+    let there = date.with_timezone(zone);
+    date_folder(there.year(), there.month(), by)
+}
+
 pub fn usable_date(date: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     date.filter(|d| d.year() >= 1971 && d.year() <= now.year() + 1)
 }
@@ -156,7 +163,7 @@ pub fn decide(
         } else if file_code {
             Some(vec!["Codes".to_string()])
         } else {
-            usable_date(m.date, Utc::now()).map(|d| date_folder(d.year(), d.month(), rules.folder_by))
+            usable_date(m.date, Utc::now()).map(|d| filing_folder(d, &Local, rules.folder_by))
         };
         move_to = target.filter(|t| *t != m.folder);
     }
@@ -176,5 +183,26 @@ pub fn decide(
         no_tag: tags.list.is_empty(),
         no_topic: !tags.has_topic(),
         tags: tags.list,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::FixedOffset;
+
+    #[test]
+    fn mail_is_filed_by_the_local_date() {
+        let portland = |hours: i32| FixedOffset::west_opt(hours * 3600).unwrap();
+        for (utc, hours, folder) in [
+            // the evening of September 30 and of December 31, 2006, in Portland
+            ("2006-10-01T02:30:00Z", 7, "Processed/2000s/2006/Q3"),
+            ("2007-01-01T04:30:00Z", 8, "Processed/2000s/2006/Q4"),
+            // and just after midnight there
+            ("2007-01-01T08:00:00Z", 8, "Processed/2000s/2007/Q1"),
+        ] {
+            let date: DateTime<Utc> = utc.parse().unwrap();
+            assert_eq!(filing_folder(date, &portland(hours), FolderBy::Quarter).join("/"), folder, "{utc}");
+        }
     }
 }
