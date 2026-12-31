@@ -171,6 +171,10 @@ copy instead of running the one supplied. Run `build.ps1` (Windows, in PowerShel
 If PowerShell blocks `build.ps1`, run `cargo build --release --locked` in the same folder.
 Release packages are built by GitHub Actions, on Linux and Windows.
 
+To cross-build the Windows program on Linux, run `./build-windows.sh`. Do not use plain
+`cargo build --target x86_64-pc-windows-gnu`: with an older GNU linker the program it
+makes crashes on start.
+
 ## Credits
 
 The window is built with Slint, under its royalty-free license, which asks for the
