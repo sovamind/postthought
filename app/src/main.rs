@@ -194,6 +194,18 @@ fn settings_from(ui: &MainWindow, mut s: Settings) -> Settings {
     s
 }
 
+/// Keeps the chosen report folder for next time. A damaged settings file is left alone.
+fn remember_report_dir(dir: &Path, chosen: &str) {
+    if let Ok(mut settings) = Settings::load(dir)
+        && settings.report_dir != chosen
+    {
+        settings.report_dir = chosen.into();
+        if let Err(e) = settings.save(dir) {
+            eprintln!("could not save the report folder: {e:#}");
+        }
+    }
+}
+
 fn show_settings(ui: &MainWindow, s: &Settings) {
     let gmail = ui.get_provider() == 1;
     ui.set_client_id(if gmail { &s.google_client_id } else { &s.microsoft_client_id }.into());
@@ -512,12 +524,16 @@ fn main() -> Result<()> {
     let run = {
         let weak = ui.as_weak();
         let start = start.clone();
+        let dir = dir.clone();
         move |dry_run: bool| {
             let Some(ui) = weak.upgrade() else { return };
             let actions = Actions { sort: ui.get_sort(), tag: ui.get_tag() };
             if !actions.sort && !actions.tag {
                 ui.set_status("Check Sort, Tag or both.".into());
                 return;
+            }
+            if ui.get_save_report() {
+                remember_report_dir(&dir, ui.get_report_dir().as_str());
             }
             let report_dir = ui.get_save_report().then(|| PathBuf::from(ui.get_report_dir().as_str()));
             let options = Options { actions, dry_run, max_changes: ui.get_limit().max(0) as usize, report_dir };
@@ -532,9 +548,12 @@ fn main() -> Result<()> {
     ui.on_cancel(move || cancel.store(true, Ordering::Relaxed));
     ui.on_browse({
         let weak = ui.as_weak();
+        let dir = dir.clone();
         move || {
             if let (Some(folder), Some(ui)) = (rfd::FileDialog::new().pick_folder(), weak.upgrade()) {
-                ui.set_report_dir(folder.display().to_string().into());
+                let chosen = folder.display().to_string();
+                remember_report_dir(&dir, &chosen);
+                ui.set_report_dir(chosen.into());
             }
         }
     });

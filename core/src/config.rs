@@ -33,6 +33,12 @@ impl Settings {
         if settings.microsoft_client_id.trim().is_empty() {
             settings.microsoft_client_id = MICROSOFT_CLIENT_ID.into();
         }
+        if let Some(user) = directories::UserDirs::new()
+            && let Some(documents) = user.document_dir()
+            && is_old_default(&settings.report_dir, documents)
+        {
+            settings.report_dir.clear();
+        }
         Ok(settings)
     }
     pub fn save(&self, dir: &Path) -> Result<()> {
@@ -44,6 +50,12 @@ impl Settings {
 /// PostThought's own app registration, used unless Settings names another. A desktop
 /// app's ID is public; signing in uses PKCE and no secret.
 pub const MICROSOFT_CLIENT_ID: &str = "8968a7e4-5fd4-4c5a-b598-1aff525e37e2";
+
+/// Mail Sort's default report folder, carried over in its settings. It counts as unset,
+/// so the current default applies. Any other folder is the user's own choice.
+fn is_old_default(report_dir: &str, documents: &Path) -> bool {
+    Path::new(report_dir) == documents.join("MailSort")
+}
 
 pub const SETTINGS: &str = "settings.toml";
 pub const SIDECAR: &str = "postthought.json";
@@ -154,6 +166,16 @@ mod tests {
         save_rules(&target, &rules::Rules::defaults()).unwrap();
         adopt(&old, &data.join("mailsort.json"), &data, &target);
         assert_eq!(load_rules(&target).unwrap(), rules::Rules::defaults());
+    }
+
+    #[test]
+    fn only_the_old_default_report_folder_is_dropped() {
+        let documents = Path::new("home").join("Documents");
+        let text = |p: PathBuf| p.display().to_string();
+        assert!(is_old_default(&text(documents.join("MailSort")), &documents));
+        assert!(!is_old_default(&text(documents.join("PostThought")), &documents));
+        assert!(!is_old_default(&text(Path::new("elsewhere").join("MailSort")), &documents));
+        assert!(!is_old_default("", &documents));
     }
 
     #[test]
